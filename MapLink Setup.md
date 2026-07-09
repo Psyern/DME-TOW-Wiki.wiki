@@ -1,0 +1,67 @@
+# MapLink Setup
+
+How to get MapLink running on a hive of DayZ servers. MapLink is **not standalone** — it is a UFramework module and every participating server needs the same stack.
+
+---
+
+## Requirements
+
+| Component | Why |
+|-----------|-----|
+| **UFramework** (mod) | `requiredAddons[] = {"UFramework"}` — provides the REST API client, player database, currency system (`UCurrency`) and the settings panel. Must load **before** MapLink. |
+| **UniversalApi backend** | The UFramework API service all servers talk to. Player data and the shared MapLink config live there — without a reachable API, transfers silently degrade to fresh spawns. |
+| **MapLink** (this mod) | Server **and** client side (`-mod`), on **every** server of the hive. |
+
+Load order in the `-mod` parameter: `...;@UFramework;@MapLink;...`
+
+---
+
+## Server Identity — the one thing that must match
+
+Every server in the hive has a `ServerID` in its **UniversalApi.json** (UFramework config). MapLink references that ID in **three** places, and all of them must match exactly (case-sensitive):
+
+1. `Servers[].Name` in the MapLink config
+2. `ArrivalPoints[].SpawnPoints[].ServerName`
+3. `DepaturePoints[].ServerName`
+
+A mismatch is the most common reason for "player was redirected to the wrong server", "no spawn point found" (`GetSpawnPointPos - Failed`) or an arrival point silently not listing.
+
+---
+
+## First Start
+
+1. Start one server with UFramework + MapLink loaded.
+2. On first load MapLink calls `UF().Rest().GlobalsLoad("MapLink", ...)`. If the API has no config yet, the built-in defaults (one empty server entry, demo departure/arrival point `Demo000`, Rubles + Tickets currencies) are written back to the API.
+3. Edit the config through the **UFramework settings panel** (MapLink registers its template `MapLink/data/mod-settings.html` under the name `maplink`) — or edit the `MapLink` globals document in your API storage directly. The JSON schema ships in the repo at `Schema/MapLink.json`.
+4. The server re-pulls the config on mission start and roughly every 90 seconds on player connects (`MAPLINK_CONFIG_REFRESH_TIME`), so most config changes do **not** need a restart.
+
+See [[MapLink Configuration]] for every field.
+
+---
+
+## Placing a Terminal
+
+Two ways to give players a departure point:
+
+**A. Hive Terminal (dedicated object)**
+- Spawn/place the `Hive_Terminal` object (e.g. via your object spawner). It carries the scroll action *"Open Departure Terminal"*.
+- Add a `DepaturePoints` entry whose `Position` is within **20 m** (`MAX_DEPATUREPOINT_DISTANCE`) of the terminal.
+
+**B. Any world object as terminal**
+- Add a `DepaturePoints` entry with `TerminalType` = the **class name** of any world object and `Position` within **0.7 m** (`MAX_DEPATUREPOINTANY_DISTANCE`) of that exact object.
+- The generic action (`ActionMapLinkOpenOnAny`) then appears on that object. `Hive_Terminal` objects are deliberately excluded from the generic action — they use their own.
+
+Static dressing props (no logic, just scenery for your transfer site) ship in the `Hive_Statics` addon: `GN_Hive_Boat`, `Hive_Small/Medium/Long_Boarding_Plank`, `HiveStaticHeli`.
+
+---
+
+## Logging
+
+- `LogLevel_File` (−1…3) writes `MapLink_<date>_<time>.log` into the server **profile** folder (dedicated server only).
+- `LogLevel_API` (−1…3) additionally ships log lines to the UFramework API.
+- Level 2 (info) also mirrors into the DayZ **admin log**.
+- 3 = debug (verbose, for setup/testing), 2 = info (recommended live), −1 = off.
+
+---
+
+**Next:** [[MapLink Configuration]] · [[MapLink Transfer and Data]] · [[MapLink Troubleshooting]] · Overview: [[Map-Link]]

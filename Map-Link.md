@@ -89,8 +89,8 @@ Config is loaded and saved through UFramework (`UF().Rest().GlobalsLoad/Save("Ma
 
 World names are normalized to display names via `GetNiceMapName` (e.g. `enoch` -> Livonia, `chernarusplus` -> Chernarus, `deerisle` -> Deer Isle, `namalsk`, `esseker`, `chiemsee`, `rostow`, `sakhal`).
 
-> Deeper settings-schema details (field-by-field JSON, the UFramework settings panel, and the exact UFramework data-transfer internals) are outside the scripts documented here — see the mod README (`DME_Map-Link/README.md`) and the UFramework documentation.
+> Deep-dive guides: [[MapLink Setup]] (installation, ServerID matching, terminals), [[MapLink Configuration]] (field-by-field JSON reference + full example), [[MapLink Transfer and Data]] (flow + exactly what migrates), [[MapLink Protection and Blacklist]] and [[MapLink Troubleshooting]].
 
 ---
 
-**Related:** [[Getting Started]] · [[Server Setup]] · [[Startscreen]] · [[Config Reference]] · [[Troubleshooting]] · [[Home]]
+**Related:** [[MapLink Setup]] · [[MapLink Configuration]] · [[MapLink Transfer and Data]] · [[MapLink Protection and Blacklist]] · [[MapLink Troubleshooting]] · [[Home]]
