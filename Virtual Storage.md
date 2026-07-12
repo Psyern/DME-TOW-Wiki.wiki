@@ -8,6 +8,22 @@ Design priorities, in order: **data integrity** (no item loss, no dupes, even on
 
 ---
 
+## Real-world effect
+
+Live server monitoring from a test run (same session, ~36 minutes apart) while virtualization swept the map's containers:
+
+**Start of the sweep** — entity count **67,003**, server FPS ~**3,482**:
+
+![Monitoring at start of virtualization](images/dmevs-monitor-start.png)
+
+**Late in the sweep** — entity count down to **49,010** (≈ −18,000 entities), server FPS up to ~**15,774**:
+
+![Monitoring late in virtualization](images/dmevs-monitor-late.png)
+
+The steadily descending line is the entity count as closed containers are serialized to `.dat` and their contents removed from the world — with zero players online, the entire difference is virtualized storage.
+
+---
+
 ## What it does
 
 - **Close → virtualize:** snapshot the inventory tree in memory, write it atomically to `.dat` (with `.bak` rotation and a header read-back check), and only **then** delete the real entities. If any write step fails, the transaction aborts and the items stay physical — nothing is deleted before the file is verified.
