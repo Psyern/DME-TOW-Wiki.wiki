@@ -25,6 +25,13 @@
 - [[Virtual Storage]]
 - [[Map-Link]]
 
+**Standalone Server Mods**
+- [[AI Missions]]
+- [[CreepV2]]
+- [[Custom Events]]
+- [[Teleport Overhaul]]
+- [[Companion Mods]]
+
 **MapLink Guides**
 - [[MapLink Setup]]
 - [[MapLink Configuration]]

@@ -100,6 +100,18 @@ The tables below are a quick lookup: which file does what, and where its detaile
 | `DME_Virtual_Storage/Settings.json` (+ `Containers/`) | Virtual Storage admin settings and binary container data | [[Virtual Storage]] |
 | MapLink config | Not a profile file — lives as the Globals document `"MapLink"` in the DME_Api storage (schema `Schema/MapLink.json`) | [[MapLink Configuration]] |
 
+## Standalone server mods (own config roots)
+
+| File(s) | Purpose | System |
+|---------|---------|--------|
+| `DeadmansEcho/AIMission/MainConfig.json` | Dynamic AI missions — settings, missions, loadouts, rewards, loot (auto-migrates from legacy `$profile:/AIMissions/`) | [[AI Missions]] |
+| `DeadmansEcho/dme_creep*.json` (7 files) + `dme_weather_warning.json` | CreepV2 sound system — zones, actions, buildings, proximity, random-player, time-of-day, weather, admins | [[CreepV2]] |
+| `DeadmansEcho/PsysEvents/*.json` (7 files + 2 cooldown states) | Custom Events — Zombie Waves, Overload, CodeBreaker, Heli Event | [[Custom Events]] |
+| `DeadmansEcho/TeleportOverhaul/*.json` (4 files) | F2 teleport menu, world teleports, preload, prohibited zones — **not** the same file as `War/teleport_config.json`! | [[Teleport Overhaul]] |
+| `PsysVoteSystem/Config.json` + `DeadmansEcho/Votes/` (state) | Vote reward system | [[Companion Mods]] |
+| `DeadmansEcho/PsyernsRadioShow/*.json` (2 files) | Radio stations + track lists | [[Companion Mods]] |
+| `DeadmansEcho/PsyernsFramework/*.json` (2 files) | Psyerns Framework endpoints/alerts + AuctionHouse | [[Companion Mods]] |
+
 ## Notes
 
 - Both boss config files and both boss loot files are **schema-versioned and auto-migrated** on load — never lower a `Version` field manually, and keep a backup before editing (see [[Boss System]] for the version history).
