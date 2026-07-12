@@ -75,6 +75,58 @@ Each compat PBO hard-requires the core (`DME_Virtual_Storage`) plus its target m
 
 ---
 
+## Configuration (`Settings.json`)
+
+All configuration lives in **one server-side file**: `$profile:DME_Virtual_Storage\Settings.json`. It is created with defaults on first start, validated on every load (out-of-range values are clamped, `0/1` flags normalized — a typo like `"Enabled": 2` cannot silently disable the mod), and is **never synced to clients** (server-only, no RPCs). Edit it while the server is down; it is read once at mission start.
+
+### Core switches
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `Version` | `1` | Config schema version — leave as is. |
+| `Enabled` | `1` | Master switch. `0` disables all virtualization (existing `.dat` files stay untouched and restore on open). |
+| `DebugLog` | `0` | `1` enables verbose `[DMEVS]` debug logging (gated — zero cost when off). |
+
+### Timing
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `AutoCloseMinutes` | `10` | Containers with a real open/close API (barrels, A6, shelves) are force-closed (and thereby virtualized) after this many minutes without interaction. `0` = off. |
+| `IdleVirtualizeMinutes` | `15` | Containers **without** an open/close API (SeaChest, WoodenCrate) virtualize after this idle time. `0` = off. |
+| `ColdVirtualizeEnabled` | `0` | **Opt-in.** `1` also virtualizes containers nobody has touched since server start (registry-driven, no world scan) — takes long-parked storage off the CE without any player interaction. |
+| `ColdVirtualizeMinutes` | `30` | Idle grace period for cold virtualization. |
+| `SchedulerTickSeconds` | `10` | Interval of the maintenance scheduler (timers, queues). |
+| `ResyncDebounceSeconds` | `5` | Debounce window before a re-opened container's state is re-persisted. |
+
+### Throughput & safety limits
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `RestoreRootNodesPerTick` | `10` | Root item subtrees spawned per restore tick (staged restore). `0` = restore everything synchronously in one step. |
+| `RestorePumpIntervalMs` | `250` | Delay between restore ticks (clamped to ≥ 50 ms). |
+| `VirtualizePerTick` | `2` | Max containers virtualized per scheduler tick (spreads I/O load). |
+| `MaxItemsPerContainer` | `512` | Per-container item cap; hard-clamped to ≤ 512 — larger values are reduced. Containers over the cap stay physical. |
+| `MaxRecursionDepth` | `8` | Inventory-tree depth cap; hard-clamped to ≤ 8. |
+| `VirtualizedLifetimeSeconds` | `3888000` | CE lifetime (45 days) applied to the closed container shell while its contents are virtualized. `0` = leave lifetime untouched. |
+
+### Behavior & compatibility
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `UseNativeStoreStream` | `1` | `1` replays each item's native `OnStoreSave` stream on restore — **required** for foreign-mod data (Terje, Expansion skins…) to survive. `0` = explicit model only (engine-side state, no foreign-mod extras). |
+| `OnContainerDestroyed` | `"drop"` | What happens to virtualized contents when the container is destroyed: `"drop"` restores them onto the ground, `"delete"` discards them. Any other value falls back to `"drop"`. |
+| `ContainerWhitelist` | see [whitelist](#containers-covered-whitelist) | Class names matched via `IsKindOf` — subclasses are covered automatically. Entries for absent mods are harmless. **New container types also need a script-side leaf hook** — a whitelist entry alone produces a one-time warning and no virtualization. |
+| `ItemBlacklist` | `Container_Base`, `ExpansionEntityStoragePlaceholder` | Items whose subtree must stay physical (nested containers, storage placeholders). Powered/plugged items are additionally kept physical by a built-in EnergyManager check. |
+
+### One-shot admin triggers
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `RunSelfTestOnStart` | `0` | `1` runs the M0 self-test suite at mission start (serializer round-trip, corruption handling) and logs the results. |
+| `RunMaterializeAllOnStart` | `0` | **Graceful-uninstall trigger.** `1` re-materializes every virtualized container at start, then auto-resets to `0`. First stage of the documented two-stage uninstall — never remove the mod with `.dat` files still virtualized. |
+
+---
+
 ## Standalone guarantee
 
 The core loads and runs on a pure vanilla server:
