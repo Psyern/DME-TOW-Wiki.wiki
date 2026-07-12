@@ -6,7 +6,7 @@ Symptoms → causes, roughly in the order they occur in practice. Logs first: se
 
 ## Mod doesn't load / server won't start
 
-- **UFramework missing or loaded after MapLink** — `requiredAddons` warning in the RPT, or script compile errors around `UF()` / `UFConfigBase`. Fix the `-mod` order: UFramework before MapLink.
+- **Psyerns_Framework missing or loaded after MapLink** — `requiredAddons` warning in the RPT, or script compile errors around `DME_Api()` / `DME_Api_ConfigBase`. Fix the `-mod` order: Psyerns_Framework before MapLink.
 - **Old/unpatched build** — the pre-2026-07-09 sources do not compile against current DayZ (missing semicolons, comma declarations, deprecated `GetGame()`/`IsClient()` patterns). Use the maintained DeadmansEcho build.
 
 ## Terminal shows no action
@@ -19,8 +19,8 @@ Symptoms → causes, roughly in the order they occur in practice. Logs first: se
 
 Check the log around the join — the answer is almost always one of:
 
-- `API CALL FAILED - CHECK OVER YOUR CONFIGS…` — the UniversalApi backend is down/unreachable from the server. Fix connectivity first; **nothing** works without it.
-- `Empty Response` (UF_EMPTY) — no snapshot exists for that player yet (first join of the hive). Normal.
+- `API CALL FAILED - CHECK OVER YOUR CONFIGS…` — the DME_Api backend is down/unreachable from the server. Fix connectivity first; **nothing** works without it.
+- `Empty Response` (DME_API_EMPTY) — no snapshot exists for that player yet (first join of the hive). Normal.
 - **ServerID mismatch** — snapshot says server `X`, but this server's ID differs from every config entry. Verify the three-way match described in [[MapLink Setup]].
 - Snapshot is **dead or unconscious** — by design those spawn fresh (and are bounced to the `RespawnServer` if configured).
 - Player had **< 60 s playtime** on the source server (fresh-spawn cleanup) — by design.

@@ -142,9 +142,16 @@ These control reinforcement helicopters and the AI that guard/retake the zone. A
 
 You can use any valid object class name your server has loaded. If you are unsure, keep the defaults — they always work. Getting the loot **crates** that appear when a zone is captured is a separate file; see [[Config Loot and Crates]].
 
-### Advanced note: the "capture point" schema (rarely used)
+### Advanced note: the legacy "capture point" schema (`POIs` list)
 
-For completeness: the same filename `POIs.json` can also be read by a second, older system that expects a list called `POIs` (instead of `Objectives`), where each entry has fields like `Name`, `POIType`, `ZoneType`, `Points`, `Radius`, `ClaimSeconds` and `Faction` (`"EAST"` / `"WEST"`). **The shipped and live configs do not use this format** — they use the `Objectives` format documented above. Unless you were specifically told to, **stick with the `Objectives` format**. If you ever see a `POIs` list in an example, treat it as the legacy schema. When in doubt, match the live file (see the full example below).
+For completeness: the **same file** `POIs.json` is parsed by **two independent loaders** with different schemas — there is no conversion between them:
+
+- **Objectives loader** (`DMEW_ObjectiveConfig`) reads the top-level `Enabled` + `Objectives` list documented above. This is what drives **zone capture** (power switch → antennas → main radio). The legacy claim-capture loop (`DMEW_POIService.Init()/Start()`) is **never started** by the server — capture runs exclusively on the Objectives system.
+- **Legacy POI loader** (`DMEW_POIConfig`) reads the same file expecting the top-level fields `Enabled`, `TickSeconds` (int, default `5` — legacy claim-tick interval in seconds) and `DefaultClaimSeconds` (int, class default `3600`; an auto-created empty file writes `120`), plus a `POIs` list where each entry has `Name`, `POIType`, `ZoneType`, `Points`, `Radius`, `ClaimSeconds` and `Faction` (`"EAST"` / `"WEST"`).
+
+The legacy `POIs` list is **not dead code**: `DMEW_CrateService` (timed loot-crate drops at owned POIs) and `DMEW_AISpawnService` (static faction guards and bandits at POIs) iterate `DMEW_POIConfig`'s `POIs` entries directly, and `DMEW_POIService.GetPOIPlayerIsIn()` (used by the admin crate commands) matches the player position against them. **With an Objectives-only file, the legacy loader sees an empty `POIs` list, so these services run but do nothing** — no timed crates and no static POI guards/bandits from this path.
+
+**Caution — mixed files do not survive:** the Objectives loader re-saves `POIs.json` in its own shape on load (to materialise newly added schema fields), which **strips** any `POIs`, `TickSeconds` and `DefaultClaimSeconds` keys from the file. Adding a `POIs` list next to `Objectives` in the same file is therefore not stable. Unless you were specifically told to use the legacy schema, **stick with the `Objectives` format** and match the live file (see the full example below).
 
 ## Full example `POIs.json` (annotated)
 

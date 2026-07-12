@@ -36,7 +36,7 @@ The mod ships with several deliberate optimizations to keep these costs low:
 - **Cached faction reads.** `player.DMEW_GetFaction()` reads the NetSync `m_DMEW_FactionId` directly — periodic services prefer this over `DMEW_Storage.LoadOrCreate()` to avoid the JSON-cache map lookup in hot loops.
 - **DistanceSq in radius checks.** Boss leash, HeliBackup broadcast, and AI cleanup loops use `vector.DistanceSq` with a pre-squared radius rather than `vector.Distance` (no sqrt).
 - **Lazy magazine refill.** Boss/guard `eAI_SetUnlimitedReload` reapply only triggers `DMEW_RefillAllMagazines` when at least one magazine is actually empty.
-- **Throttled UI updates.** Client-side nametag managers (`DMEW_PlayerTagManager`, `DMEW_DMEAINameTags`) accumulate `timeslice` and run their per-player loop at ~6–7 Hz, not every frame. A distance pre-filter skips raycasts for players beyond ~80 m.
+- **Throttled UI updates.** Client-side nametag managers (`DMEW_PlayerTagManager`, `DMEW_DMEAINameTags`) accumulate `timeslice` and run their per-player loop at a fixed ~60 Hz interval (`0.0166 s`) instead of every frame. A distance pre-filter skips raycasts for players beyond ~80 m.
 
 ## Tuning Tips for High-Population Servers
 

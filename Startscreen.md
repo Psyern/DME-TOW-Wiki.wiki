@@ -25,22 +25,48 @@ Pre-configured maps for the Map page: Chernarus+, Banov, Chiemsee, Deer Isle, En
 
 ## Configuration
 
-- **Server config:** `$profile:DeadmansEcho/StartScreen/config.json` (built from the repo Template XMLs on first boot; the runtime file wins over the templates thereafter)
-- **Player profile:** `$profile:DME_Startscreen/Players/{steam64}.json` — stores name, chosen face, last loadout, last respawn, rules-accepted flag, cooldown timestamps and condition variables
+- **Server config:** `$profile:DeadmansEcho/StartScreen/config.json` — generated from the **code defaults** in `PsyernsStartScreenConfig.c` on first boot (a legacy `$profile:DME_Startscreen/config.json` is migrated once if found). The Template XMLs are **separate data files**: `General.xml`, `Faces.xml`, `Loadouts.xml`, `Respawns_<map>.xml` and `ServerRules.md` are copied from `DME_Startscreen/Templates/` into `$profile:DeadmansEcho/StartScreen/` on first boot and edited there.
+- **Player profile:** `$profile:DME_Startscreen/Players/<steam64>.json` — stores name, chosen face, last loadout, last respawn, rules-accepted flag, cooldown timestamps and condition variables (see [State files](#state-files) below)
 
-Key page toggles:
+Key page toggles (real JSON booleans in the generated file):
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `RulesPageEnabled` | `1` | Show rules page |
-| `NamePageEnabled` | `1` | Show name entry |
-| `FacePageEnabled` | `1` | Show character selection |
-| `FactionPageEnabled` | `1` | Show faction choice |
-| `FactionShowOnRespawn` | `1` | Re-show faction choice on every respawn |
-| `LoadoutPageEnabled` | `1` | Show loadout selection |
-| `MapPageEnabled` | `1` | Show map respawn |
-| `OverviewPageEnabled` | `1` | Show overview page |
-| `OnActiveGodMode` | `true` | God-mode while the startscreen is open |
+| `RulesPageEnabled` | `true` | Show rules page |
+| `NamePageEnabled` | `true` | Show name entry |
+| `FacePageEnabled` | `true` | Show character selection |
+| `FactionPageEnabled` | `true` | Show faction choice |
+| `FactionShowOnRespawn` | `true` | Re-show faction choice on every respawn |
+| `LoadoutPageEnabled` | `true` | Show loadout selection |
+| `MapPageEnabled` | `true` | Show map respawn |
+| `OverviewPageEnabled` | `true` | Show overview page |
+| `OnActiveGodMode` | `false` | Full god-mode while the startscreen is open (off by default — the granular `OnActive…` protection flags, all defaulting to `true`, cover the flow) |
+
+Full field-by-field reference: [[Config Sub-Mods]].
+
+### State files
+
+| File | Purpose |
+|------|---------|
+| `$profile:DME_Startscreen/Players/<steam64>.json` | Per-player profile (`PsyernsPlayerProfile`) — see fields below |
+| `$mission:psyerns_storage/respawn_object_owners.json` | Maps each spawned respawn-object key to its owning Steam64 ID so player-bound respawn objects survive restarts (`PluginPsyernsRespawnObjects`) |
+| `$mission:psyerns_storage/names_index/` | One hex-encoded file per taken character name — the duplicate-name check for `UniqNameChecks` (`PluginPsyernsStartScreen`) |
+
+`PsyernsPlayerProfile` fields:
+
+| Field | Meaning |
+|-------|---------|
+| `FirstName` / `LastName` | Character name (last name unused — single-name logic) |
+| `CharacterClassname` | Chosen face/character class |
+| `LastLoadoutId` / `LastLoadoutSelections` | Last picked loadout and its selector choices |
+| `LastRespawnId` / `RespawnLastDeathPointStr` | Last respawn point and last death position |
+| `LastSecureContainerType` | Container type preserved across respawn (A6 compat) |
+| `ServerRulesAccepted` | Rules page accepted flag |
+| `StartScreenInProgress` | Flow-in-progress flag (reconnect resume) |
+| `ServerFlags` | Free-form per-server flags |
+| `ExpirableTimestamps` | `Timeout`-condition timestamps keyed by `@id` (e.g. faction-change cooldown) |
+| `UserVariables` | Persistent `&`-prefixed condition variables |
+| `RespawnObjects…` (5 maps) | Classname / position / metadata / player pos + orientation per respawn object, keyed by respawn id |
 
 ---
 

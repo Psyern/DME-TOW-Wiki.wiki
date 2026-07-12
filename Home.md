@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/DayZ-1.29+-0074D9?style=for-the-badge&logo=steam&logoColor=white" alt="DayZ 1.29+">
   <img src="https://img.shields.io/badge/Enforce_Script-Enfusion-FF851B?style=for-the-badge" alt="Enforce Script">
-  <img src="https://img.shields.io/badge/Mod_Family-11_Mods-B22222?style=for-the-badge" alt="Mod Family">
+  <img src="https://img.shields.io/badge/Mod_Family-8_Mods-B22222?style=for-the-badge" alt="Mod Family">
 </p>
 
 # DME-WAR Wiki
@@ -29,9 +29,9 @@ The suite started as a single warzone mod and grew into a family of interlocking
 | **DME_Custom_Sets** | Gear/armor set bonuses — the "Boon & Bane" modifier system | [[Custom Sets]] |
 | **DME_Anomaly** | Environmental anomalies: ElectroBall & ToxicWaste | [[Anomalies]] |
 | **DME_Virtual_Storage** | Virtual item storage (+ A6 & Psyern shelf variants) | [[Virtual Storage]] |
-| **DME_Map-Link** | Fast travel / server transfer with ticket economy | [[Map-Link]] |
+| **DME_Map-Link** | Fast travel / server transfer with ticket economy — plus 3 optional compatibility PBOs in `DME_Map-Link_com` (DayZ Dog, Expansion Heli Terminal, Terje) | [[Map-Link]] |
 
-*(DME_Weapons and StartScreenV2 are placeholders / work-in-progress and are not documented yet.)*
+*(DME_Weapons and StartScreenV2 are placeholders / work-in-progress and are not documented yet. `duration_help/` is a reference dump of the third-party "MerkZone KOTH" mod by Touchofdeath — not part of the DME mod family.)*
 
 ---
 

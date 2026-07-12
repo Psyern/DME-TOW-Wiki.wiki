@@ -265,6 +265,8 @@ The file has one list, `Entries`. Each entry links a **quest ID** to a **point r
 
 > **Recommended pattern:** create **one entry per quest ID** and set `Faction` to `""` so the reward goes to whichever faction the completing player belongs to. If two entries share the same `ID`, only the **last one loaded** is used for that ID — so avoid duplicate IDs unless you know that behaviour.
 
+> **Note on the auto-created default file:** on first start the server writes **4 example entries** — ID `71` twice (once `WEST`, once `EAST`, 50 points each) and ID `210` twice (`WEST` + `EAST`, 150 points each). Because the quest index is keyed by `ID` with last-wins, the **`EAST` entry wins for both IDs** — the `WEST` duplicates are dead entries. These are placeholders: **replace them with your own quest IDs** (one entry per ID, `Faction` `""`) before relying on the file.
+
 ### Correct file format (important)
 
 The loader expects an **object with an `Entries` list**, like the live/auto-generated file:

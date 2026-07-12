@@ -50,12 +50,11 @@ Each failed check returns specific yellow feedback ("Cooldown: Ns.", "Zone backu
 |---|---|---|
 | `Enable` | 1 | Master switch |
 | `GlobalCooldown` | 1800 | Seconds between requests |
-| `CostMode` | `FACTION_POINTS` | or `BITCOIN` (unsupported) |
+| `CostMode` | `FACTION_POINTS` | Only valid mode; any other value falls back to `FACTION_POINTS` |
 | `CostFactionPoints` | 200 | Point cost |
-| `CostBitcoin` | 2 | Defined, not spendable |
 | `SpawnCount` | 4 | Squad size (max 4) |
 | `DespawnAfter` | 900 | Squad lifetime / zone lock |
-| `LeashRadius` | 120 | Leash radius |
+| `LoadoutWest` / `LoadoutEast` | "" | Generic per-faction fallback loadout |
 | `LoadoutWest1..4` / `LoadoutEast1..4` | "" | Per-faction loadout pool |
 | `ZoneBackUp` | Zone1–5 → [] | Per-zone spawn-point arrays |
 

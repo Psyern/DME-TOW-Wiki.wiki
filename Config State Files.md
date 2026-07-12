@@ -22,9 +22,14 @@ For the **editable** settings files, see [[Config Reference]] (main War configs)
 | `Boss/boss_cooldown.json` | Per-boss respawn cooldowns | All bosses ready immediately |
 | `Boss/boss_live.json` | Live boss status (read-only sidecar) | Regenerated on next boss event |
 | `roadblock_state.json` | Currently placed roadblocks | No roadblocks (re-picked from zone leader) |
+| `CrateState.json` | Per-zone loot-crate timers + active crates | Crate timers restart; orphaned crate objects stay in world |
+| `Boss/TreeProgress/<steam64>.json` | One player's boss-tree kill progress | That player's tree back to row 1 |
+| `Boss/PlayerCallCooldowns/<steam64>.json` | That player's boss-call cooldowns | Cooldowns cleared — see [[Boss Call and Spawn]] |
 | `Players/<steam64>.json` | One player's faction, alignment, kills | That player back to NEUTRAL defaults |
+| `../Nuke/nuke_state.json` | Active nuke fallout zones + remaining junk | All fallout zones gone on next start |
+| Startscreen state (3 locations) | Player profiles, respawn-object owners, taken names | See [Startscreen state files](#startscreen-state-files) |
 
-All paths are under `$profile:DeadmansEcho/War/` — the `$profile:` folder is your server profile (`-profiles=` launch parameter, see [[Server Setup]]).
+Unless a different path is shown, all files are under `$profile:DeadmansEcho/War/` — the `$profile:` folder is your server profile (`-profiles=` launch parameter, see [[Server Setup]]).
 
 ---
 
@@ -40,6 +45,8 @@ All paths are under `$profile:DeadmansEcho/War/` — the `$profile:` folder is y
 | Field | Type | Meaning |
 |-------|------|---------|
 | `Owners` | map: zone name → faction | One entry per zone. Value is `"NEUTRAL"`, `"EAST"`, or `"WEST"`. |
+| `LastCapturedAt` | map: zone name → int | Server time of the zone's last capture (written by the objectives system, `DMEW_ObjectiveState`). |
+| `LastChangeAt` | map: zone name → int | Server time of the zone's last ownership change. |
 
 Example shape:
 
@@ -49,9 +56,13 @@ Example shape:
         "Zone1": "EAST",
         "Zone2": "NEUTRAL",
         "Zone3": "WEST"
-    }
+    },
+    "LastCapturedAt": { "Zone1": 5400 },
+    "LastChangeAt": { "Zone1": 5400 }
 }
 ```
+
+> ⚠ Two classes write this file: `DMEW_POIState` (legacy, `Owners` only) and `DMEW_ObjectiveState` (`Owners` + the timestamp maps). A save from the legacy class drops the timestamp maps — harmless for ownership, but don't rely on the timestamps surviving every write.
 
 ---
 
@@ -59,15 +70,15 @@ Example shape:
 
 **Holds:** the shared EAST/WEST war score. See [[Faction System]].
 **Class in code:** `DMEW_FactionPointsData` (`DME_War/scripts/4_World/DMEW_FactionPoints.c`)
-**Written:** every time points are added or removed for a faction, and whenever the totals are rebuilt from the per-player files.
+**Written:** every time points are added or removed for a faction, and whenever the totals are rebuilt from the per-player files (a rebuild is queued after each points change and debounced to at most one run per 30 s).
 **Delete (reset):** points reset to `0 / 0` on next start. Because the server periodically **rebuilds these totals from `Players/*.json`** (summing each player's `Alignment`), the score will climb back toward its real value as players connect — it is a cache, not the source of truth. To truly zero the war you must also reset the player files.
 
 **Schema**
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `WestPoints` | int | WEST faction points. Clamped to `0 … 250000`. |
-| `EastPoints` | int | EAST faction points. Clamped to `0 … 250000`. |
+| `WestPoints` | int | WEST faction points. Runtime adds are clamped to `0 … 250000`; the periodic **rebuild from `Players/*.json`** clamps to `2 500 000` — after a rebuild the total can exceed the runtime cap. |
+| `EastPoints` | int | EAST faction points. Same clamping as `WestPoints`. |
 | `WarPoints` | int | Derived automatically: `EastPoints − WestPoints`. Positive = EAST leads, negative = WEST leads. Do not set by hand — it is recalculated on load. |
 
 Example shape:
@@ -178,7 +189,7 @@ Example shape:
 |-------|------|---------|
 | `LeaderFaction` | string | Faction currently leading (`"NONE"`, `"EAST"`, `"WEST"`). |
 | `LeaderZones` | int | How many zones the leader holds. |
-| `RoadblocksTarget` | int | How many roadblock sets should be placed. |
+| `RoadblocksTarget` | int | How many roadblock sets should be placed. Derived from `LeaderZones`: ≤1 → 0, 2 → 5, 3 → 7, 4 → 10, 5 → 12, 6+ → 15. |
 | `SelectedMapFiles` | list of strings | The `.map` object files chosen for the current placement. |
 | `SpawnedAt` | int | Server time the current set was spawned. |
 | `SpawnedObjects` | list of objects | Each placed object: `Type` (class name), `Pos` (x,y,z), `Ori` (yaw,pitch,roll). |
@@ -189,7 +200,7 @@ Example shape:
 {
     "LeaderFaction": "EAST",
     "LeaderZones": 4,
-    "RoadblocksTarget": 2,
+    "RoadblocksTarget": 10,
     "SelectedMapFiles": ["roadblock_a.map", "roadblock_b.map"],
     "SpawnedAt": 5400,
     "SpawnedObjects": [
@@ -197,6 +208,49 @@ Example shape:
     ]
 }
 ```
+
+---
+
+## `CrateState.json`
+
+**Holds:** the loot-crate scheduler state per zone — when each zone's next crate is due and which crates are currently active. See [[Config Loot and Crates]].
+**Class in code:** `DMEW_CrateStateData` (`DME_War/scripts/4_World/DMEW_CrateState.c`)
+**Written:** when a crate is spawned or cleaned up and when a zone's next-crate timer is (re)scheduled.
+**Delete (reset):** all crate timers restart from scratch on next boot. Already-placed crate **objects are not tracked anymore** and are neither cleaned up nor counted against `MaxActive` — remove leftovers manually or let their CE lifetime expire.
+
+**Schema**
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `POIs` | map: zone name → entry | One entry per crate-enabled zone. |
+| `POIs.<zone>.NextCrateAt` | int | Server time the zone's next crate becomes due. |
+| `POIs.<zone>.ActiveCrates` | list | Currently active crates: each `{ CreatedAt (int), Pos [x,y,z] }`. |
+
+---
+
+## `Boss/TreeProgress/<steam64>.json`
+
+**Holds:** one file per player — their progress through the boss tree (which bosses killed, which rows unlocked). See [[Boss System]].
+**Class in code:** `DMEBossTree_PlayerProgress` (`DME_War/scripts/4_World/DMEW_Boss/DMEBossTree_PlayerProgress.c`)
+**Written:** on every credited boss kill and on row/final-boss unlocks.
+**Delete (reset):** that player's tree restarts at row 1; their call cooldowns (separate file, below) are unaffected.
+
+**Schema**
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `Version` | int | Schema version. |
+| `KillBossClasses` | list of strings | NPC class names of bosses this player has killed (source of truth). |
+| `KillBossNames` | list of strings | Display names — deprecated, kept for old files. |
+| `KillCounts` | map: class → int | Kill count per boss class. |
+| `UnlockedRows` | list of ints | Boss-tree rows unlocked for this player. |
+| `FinalBossUnlocked` | bool | Whether the final boss is callable. |
+
+---
+
+## `Boss/PlayerCallCooldowns/<steam64>.json`
+
+Per-player boss-**call** cooldowns (`{ PlayerSteam64, Cooldowns { bossNPCClass → unix expiry } }`). Expired entries are pruned automatically on load; deleting the file resets that player's call cooldowns. Details in [[Boss Call and Spawn]].
 
 ---
 
@@ -214,7 +268,7 @@ Example shape:
 | Field | Type | Meaning |
 |-------|------|---------|
 | `PlayerName` | string | Last known player name. |
-| `Faction` | string | `"NEUTRAL"`, `"EAST"`, or `"WEST"`. |
+| `Faction` | string | `"NEUTRAL"`, `"EAST"`, `"WEST"`, or `"BANDIT"`. |
 | `Rep` | int | Reputation (legacy field, kept for compatibility). |
 | `Level` | int | Level (legacy field, kept for compatibility). |
 | `LastFactionChange` | string | Timestamp text of the last faction change (legacy field). |
@@ -243,4 +297,45 @@ Example shape:
 
 ---
 
-**Related:** [[Editing Configs]], [[Config Reference]], [[Faction System]], [[Zone Capture]], [[Boss System]], [[Server Setup]]
+## `$profile:DeadmansEcho/Nuke/nuke_state.json`
+
+**Holds:** every active nuke fallout zone and the junk piles still left to clean up. See [[Nuke System]].
+**Class in code:** `DMENukeState` (`DME_Nuke/scripts/5_Mission/Persistence/DMENukeState.c`)
+**Written:** when a detonation spawns its junk (new zone entry), and every time a junk pile is shoveled away (position removed; an emptied zone is deleted from the file).
+**Delete (reset):** all fallout is forgotten — on next start no radiation areas and no junk piles are respawned. The editable target/junk *config* is `nuke_config.json` in the same folder (see [[Nuke System]]), not this file.
+
+**Schema**
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `Zones` | list of objects | One entry per active fallout zone. |
+| `Zones[].Center` | vector | Impact point — the persistence spawner rebuilds the controller entity and the Terje radiation area here. |
+| `Zones[].JunkPositions` | list of vectors | Remaining `psyerns_waste_pile` positions; respawned on boot, removed as players shovel them. |
+
+Example shape:
+
+```json
+{
+    "Zones": [
+        { "Center": [4500.0, 0.0, 10200.0], "JunkPositions": [ [4507.2, 0.0, 10195.1], [4493.8, 0.0, 10210.4] ] }
+    ]
+}
+```
+
+---
+
+## Startscreen state files
+
+The [[Startscreen]] keeps its own state outside `DeadmansEcho/War/` — short entries here, full field tables on the [[Startscreen]] page:
+
+| File | Holds | Delete (reset) |
+|------|-------|----------------|
+| `$profile:DME_Startscreen/Players/<steam64>.json` | One player's startscreen profile (`PsyernsPlayerProfile`): name, face, last loadout/respawn, rules-accepted flag, timeout timestamps, condition variables, respawn-object data | That player re-runs the full first-join flow (name, rules, faction page) on next connect |
+| `$mission:psyerns_storage/respawn_object_owners.json` | Which Steam64 owns each spawned respawn object | Ownership links lost; objects are no longer matched to their players |
+| `$mission:psyerns_storage/names_index/` | One hex-encoded file per taken character name (duplicate-name check) | All names become available again — existing characters keep theirs, but new players may take them |
+
+Note the `$mission:` files live in the **mission folder** (`psyerns_storage/`), not the profile folder.
+
+---
+
+**Related:** [[Editing Configs]], [[Config Reference]], [[Faction System]], [[Zone Capture]], [[Boss System]], [[Nuke System]], [[Startscreen]], [[Server Setup]]

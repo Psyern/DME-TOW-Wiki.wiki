@@ -1,6 +1,6 @@
 # MapLink Setup
 
-How to get MapLink running on a hive of DayZ servers. MapLink is **not standalone** — it is a UFramework module and every participating server needs the same stack.
+How to get MapLink running on a hive of DayZ servers. MapLink is **not standalone** — it is a Psyerns Framework module and every participating server needs the same stack.
 
 ---
 
@@ -8,17 +8,17 @@ How to get MapLink running on a hive of DayZ servers. MapLink is **not standalon
 
 | Component | Why |
 |-----------|-----|
-| **UFramework** (mod) | `requiredAddons[] = {"UFramework"}` — provides the REST API client, player database, currency system (`UCurrency`) and the settings panel. Must load **before** MapLink. |
-| **UniversalApi backend** | The UFramework API service all servers talk to. Player data and the shared MapLink config live there — without a reachable API, transfers silently degrade to fresh spawns. |
+| **Psyerns_Framework** (mod) | `requiredAddons[] = {"Psyerns_Framework"}` — provides the REST API client (`DME_Api`), player database and currency system (`DME_Api_Currency`). Must load **before** MapLink. |
+| **DME_Api backend** | The API service all servers talk to (`DME_Api_WebService`). Player data and the shared MapLink config live there — without a reachable API, transfers silently degrade to fresh spawns. |
 | **MapLink** (this mod) | Server **and** client side (`-mod`), on **every** server of the hive. |
 
-Load order in the `-mod` parameter: `...;@UFramework;@MapLink;...`
+Load order in the `-mod` parameter: `...;@Psyerns_Framework;@MapLink;...`
 
 ---
 
 ## Server Identity — the one thing that must match
 
-Every server in the hive has a `ServerID` in its **UniversalApi.json** (UFramework config). MapLink references that ID in **three** places, and all of them must match exactly (case-sensitive):
+Every server in the hive has a `ServerID` in its framework config at `$profile:DeadmansEcho\PsyernsFramework\DME_Api.json` (a legacy `$profile:UApi\UniversalApi.json` is migrated automatically on first start). MapLink references that ID in **three** places, and all of them must match exactly (case-sensitive):
 
 1. `Servers[].Name` in the MapLink config
 2. `ArrivalPoints[].SpawnPoints[].ServerName`
@@ -30,9 +30,9 @@ A mismatch is the most common reason for "player was redirected to the wrong ser
 
 ## First Start
 
-1. Start one server with UFramework + MapLink loaded.
-2. On first load MapLink calls `UF().Rest().GlobalsLoad("MapLink", ...)`. If the API has no config yet, the built-in defaults (one empty server entry, demo departure/arrival point `Demo000`, Rubles + Tickets currencies) are written back to the API.
-3. Edit the config through the **UFramework settings panel** (MapLink registers its template `MapLink/data/mod-settings.html` under the name `maplink`) — or edit the `MapLink` globals document in your API storage directly. The JSON schema ships in the repo at `Schema/MapLink.json`.
+1. Start one server with Psyerns_Framework + MapLink loaded.
+2. On first load MapLink calls `DME_Api().Rest().GlobalsLoad("MapLink", ...)`. If the API has no config yet, the built-in defaults (one empty server entry, demo departure/arrival point `Demo000`, Rubles + Tickets currencies) are written back to the API.
+3. Edit the `MapLink` globals document in your API storage. The JSON schema ships in the repo at `Schema/MapLink.json`. (There is currently **no settings panel** — the framework has no settings registry, so the shipped template `MapLink/data/mod-settings.html` is unused.)
 4. The server re-pulls the config on mission start and roughly every 90 seconds on player connects (`MAPLINK_CONFIG_REFRESH_TIME`), so most config changes do **not** need a restart.
 
 See [[MapLink Configuration]] for every field.
@@ -58,7 +58,7 @@ Static dressing props (no logic, just scenery for your transfer site) ship in th
 ## Logging
 
 - `LogLevel_File` (−1…3) writes `MapLink_<date>_<time>.log` into the server **profile** folder (dedicated server only).
-- `LogLevel_API` (−1…3) additionally ships log lines to the UFramework API.
+- `LogLevel_API` (−1…3) additionally ships log lines to the DME_Api backend.
 - Level 2 (info) also mirrors into the DayZ **admin log**.
 - 3 = debug (verbose, for setup/testing), 2 = info (recommended live), −1 = off.
 

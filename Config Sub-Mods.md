@@ -190,7 +190,7 @@ These protect the player from dying or being griefed during character selection.
 | `Version` | int | `1` | `1`+ | `1` | Config format version. Do not lower it. Leave at `1`. |
 | `Enabled` | int (0/1) | `1` | `0` or `1` | `1` | Master switch. `1` = virtualization on, `0` = off (containers stay fully physical). |
 | `AutoCloseMinutes` | int (minutes) | `10` | `0`+ | `10` | Minutes an *openable* container may sit open before it auto-closes (and then can virtualize). `0` = never auto-close. |
-| `IdleVirtualizeMinutes` | int (minutes) | `15` | `0`+ | `15` | Minutes a closed container waits, untouched, before it is written to disk. `0` = as soon as possible. |
+| `IdleVirtualizeMinutes` | int (minutes) | `15` | `0`+ | `15` | Minutes a closed container waits, untouched, before it is written to disk. `0` = **off** — the idle sweep is skipped entirely and containers are never idle-virtualized. |
 | `ColdVirtualizeEnabled` | int (0/1) | `0` | `0` or `1` | `0` | Opt-in extra pass that virtualizes containers that were never touched this session. `0` keeps existing servers unchanged. |
 | `ColdVirtualizeMinutes` | int (minutes) | `30` | `0`+ | `30` | Idle grace time for the cold pass above. Only used when `ColdVirtualizeEnabled` is `1`. |
 | `RestoreRootNodesPerTick` | int | `10` | `0`+ | `10` | How many top-level item subtrees are spawned back per restore step. Higher = faster open but a bigger hitch. `0` = restore everything at once (synchronous). |
@@ -231,7 +231,7 @@ These protect the player from dying or being griefed during character selection.
     "Version": 1,                        // config version, leave at 1
     "Enabled": 1,                        // 1 = on, 0 = off
     "AutoCloseMinutes": 10,              // auto-close an open container after N min (0 = never)
-    "IdleVirtualizeMinutes": 15,         // closed + idle this long -> write to disk
+    "IdleVirtualizeMinutes": 15,         // closed + idle this long -> write to disk (0 = off)
     "ColdVirtualizeEnabled": 0,          // opt-in cold pass (0 = off)
     "ColdVirtualizeMinutes": 30,         // idle grace for the cold pass
     "RestoreRootNodesPerTick": 10,       // subtrees spawned per restore step (0 = all at once)

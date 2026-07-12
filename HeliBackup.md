@@ -2,7 +2,7 @@
 
 Server-authoritative helicopter reinforcement system (`DMEW_HB`). When a faction captures a zone, or an authorised officer pops red smoke, a helicopter flies in, drops an AI squad at a landing zone, and departs. All decision logic runs on the dedicated server (`g_Game.IsDedicatedServer()` gates every entry point); clients only receive the visual entity and positional audio via replication.
 
-Source: `DME_War/scripts/4_World/DMEW_HeliBackup/` and `DME_War/scripts/5_Mission/DMEW_HeliBackup/`. Config defaults and the `heli_backup.json` schema live in `DMEW_HB_Config.c`.
+Source: `DME_War/scripts/4_World/DMEW_HeliBackup/` and `DME_War/scripts/5_Mission/DMEW_HeliBackup/`. All configuration values are **hardcoded** in `DMEW_HB_Config.c` — there is no JSON config file yet (see below).
 
 ## Triggers
 
@@ -55,8 +55,10 @@ Only one event may be active at a time (`m_Active`).
 - Default soundsets are the Expansion UH1H external sets: `Expansion_Uh1h_Engine_Ext_SoundSet`, `Expansion_Uh1h_Rotor_Ext_SoundSet`.
 - Text announcements ("Signal empfangen…", "Der Helicopter ist unterwegs!") go out separately via the native announcement RPC to players within 350–800 m (`SendNear`).
 
-## Configuration — `heli_backup.json`
-Key fields from `DMEW_HB_Config` (defaults shown):
+## Configuration — hardcoded defaults (no JSON yet)
+**There is no `heli_backup.json`.** `DMEW_HB_Config` carries a `TODO: Implement config schema + JsonFileLoader integration` and has no load/save code — every value below is a code constant set in the class constructor. A JSON config is planned but not implemented. **Admin note:** changing any of these values currently requires editing `DMEW_HB_Config.c` and rebuilding the mod; there is nothing to edit in `$profile:`.
+
+Current hardcoded defaults:
 
 | Field | Default | Purpose |
 |---|---|---|
@@ -66,6 +68,11 @@ Key fields from `DMEW_HB_Config` (defaults shown):
 | `UseFakeHeliForSmokeTrigger` | true | Use the House-based FakeHeli |
 | `CooldownSeconds` | 1800 | Manual-call cooldown |
 | `MessageDelayMs` / `AutoHeliMessageDelayMs` | 6000 / 5000 | Delay before inbound |
+| `ApproachDistance` | 1200 | Spawn offset (m) of the inbound heli from the LZ |
+| `ExitDistance` | 1600 | Exit-point offset (m) the departing heli flies to |
+| `OrbitHeight` | 120 | Cruise/orbit altitude (m) above ground |
+| `HeliSpeed` | 45 | Cruise flight speed |
+| `GroundWaitMs` | 10000 | Wait time (ms) on the ground before ascending |
 | `MinFactionRankForManualCall` / `Max…` | 5 / 6 | Officer–General gate |
 | `AutoHeliOnZoneCaptureEnabled` | true | Enable capture auto-trigger |
 | `AiCount` / `AutoHeliAiCount` | 4 / 4 | Squad size |

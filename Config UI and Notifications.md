@@ -69,7 +69,7 @@ Players are identified by their **SteamID64** — the 17-digit number that start
 |-------|--------------|------|---------|--------|---------|
 | `ConfigVersion` | Internal schema version. **Do not change by hand** — the mod uses it to auto-upgrade old files. | int | `6` | managed by mod | `"ConfigVersion": 6` |
 | `MaxDistance` | How far away (in metres) another player's name tag is still drawn. | float | `50.0` | any positive number (metres) | `"MaxDistance": 75.0` |
-| `ShowSelf` | Whether your own tag is allowed to render (works together with `UI.json` `ShowOwnNameTag`). | bool (shown as `1`/`0`) | `1` (true) | `1` = yes, `0` = no | `"ShowSelf": 1` |
+| `ShowSelf` | Whether your own tag is allowed to render (works together with `UI.json` `ShowOwnNameTag`). | bool | `true` | `true` = yes, `false` = no | `"ShowSelf": true` |
 | `DebugLevel` | Extra debug logging for troubleshooting tags. Leave at `0` for normal play. | int | `0` | `0` = off, higher = more logs | `"DebugLevel": 0` |
 
 ### Who-gets-what lists (arrays of SteamID64)
@@ -137,7 +137,7 @@ An array of icon definitions. One default ships: a refresh icon (`set:dayz_gui i
 {
     "ConfigVersion": 6,              ← do NOT change this by hand
     "MaxDistance": 50.0,             ← tags for other players draw within 50 m
-    "ShowSelf": 1,                   ← 1 = your own tag may render, 0 = never
+    "ShowSelf": true,                ← true = your own tag may render, false = never
     "DebugLevel": 0,                 ← 0 = normal, higher = debug logging
     "AdminSteamIDs": [
         "76561198000000001"          ← this player is treated as admin
@@ -203,7 +203,7 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 4. Give it a name and choose the **channel** the messages should appear in.
 5. Click **Copy Webhook URL**. It looks like `https://discord.com/api/webhooks/1234567890/abcdEFgh...`.
 6. Paste that link as the value of `WebhookURL` in this file (keep the double quotes).
-7. Set `Enabled` to `1` and restart. Optionally set `SendTestOnServerStart` to `1` once to confirm a test message appears.
+7. Set `Enabled` to `true` and restart. Optionally set `SendTestOnServerStart` to `true` once to confirm a test message appears.
 
 > Treat the webhook URL like a password. Anyone who has it can post to that channel. Do not share your config file publicly with the URL in it.
 
@@ -211,14 +211,14 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 
 | Field | What it does | Type | Default | Values | Example |
 |-------|--------------|------|---------|--------|---------|
-| `Enabled` | Master switch. If off, **nothing** is sent no matter what else is set. | bool (shown as `1`/`0`) | `0` (off) | `1` = on, `0` = off | `"Enabled": 1` |
+| `Enabled` | Master switch. If off, **nothing** is sent no matter what else is set. | bool | `false` (off) | `true` = on, `false` = off | `"Enabled": true` |
 | `WebhookURL` | The Discord webhook link (see steps above). Empty = nothing is sent. | text | `""` | a full Discord webhook URL | `"https://discord.com/api/webhooks/123/abc"` |
 | `Username` | The name the message is posted under in Discord. | text | `"DeadmansEcho War"` | any text | `"War Report"` |
 | `AvatarURL` | Optional image URL used as the poster's avatar. Leave empty for the webhook default. | text | `""` | an image URL, or empty | `"https://i.imgur.com/xxxx.png"` |
 | `EmbedTitle` | Title line of the **zone-capture** message. | text | `"Zone eingenommen!"` | any text | `"Zone captured!"` |
-| `ColorsHex` | Left border colour of the capture embed, chosen by faction. A small group of `"Faction": "#RRGGBB"` pairs. | object (text→text) | `East #e6000f`, `West #0058e6`, `Neutral #ffeb0a` | hex colours `#RRGGBB` | see example |
+| `ColorsHex` | Left border colour of the capture embed, chosen by faction. A small group of `"Faction": "#RRGGBB"` pairs. **Effectively not editable — see the known issue below.** | object (text→text) | `East #e6000f`, `West #0058e6`, `Neutral #ffeb0a` | hex colours `#RRGGBB` | see example |
 | `MessageTemplate` | Body text of the zone-capture message. Supports placeholders. | text | `"Zone {ZONE} wurde eingenommen von Spieler {PLAYER} fuer Fraktion {FACTION}!"` | any text + placeholders | `"{ZONE} taken by {PLAYER} ({FACTION})"` |
-| `SendTestOnServerStart` | Sends one test message each time the server boots (handy for checking the URL). | bool (shown as `1`/`0`) | `0` (off) | `1` = on, `0` = off | `"SendTestOnServerStart": 1` |
+| `SendTestOnServerStart` | Sends one test message each time the server boots (handy for checking the URL). | bool | `false` (off) | `true` = on, `false` = off | `"SendTestOnServerStart": true` |
 | `TestMessageTemplate` | The text of that startup test message. | text | `"[TEST] Serverstart: Webhook OK ({TIME})"` | any text + `{TIME}` | `"[TEST] up at {TIME}"` |
 | `BossKillEmbedTitle` | Title line of the **boss-kill** message. | text | `"Boss Kill!"` | any text | `"A boss has fallen!"` |
 | `BossKillMessageTemplate` | Body text of the boss-kill message. Supports placeholders. | text | `"{PLAYER} was killed by '{BOSS}'!"` | any text + placeholders | `"{BOSS} killed {PLAYER}"` |
@@ -236,35 +236,37 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 
 **`ColorsHex` keys.** `East`, `West`, and `Neutral` (Neutral is also used for Bandits). A **sabotage** message (BANDIT resets a zone to neutral) always uses a fixed dark colour and ignores these.
 
+> **KNOWN ISSUE — custom `ColorsHex` values are reset on load.** The loader's migration step (`WarWebhookService.MigrateCfg`) not only fills in *missing* `East`/`West`/`Neutral` entries, it also **overwrites any entry whose value differs from the built-in default** and saves the file back. In practice this means editing `ColorsHex` does not work: your custom colour is replaced with the default (`East #e6000f`, `West #0058e6`, `Neutral #ffeb0a`) the next time the config is loaded. Until this is changed in code, faction embed colours are effectively fixed.
+
 > **Note:** `EmbedTitle` and `MessageTemplate` are now **kept as you set them** — the loader only fills them in with defaults if you leave them empty. (In older builds these two were force-reset to defaults on every load; that was fixed. If either is blank, the built-in default is written back.)
 
 **If you want to…**
 
 | Goal | Do this |
 |------|---------|
-| Turn Discord reports on | Set `Enabled` to `1` **and** paste a real `WebhookURL` |
-| Test that it works right now | Set `SendTestOnServerStart` to `1`, restart, check the channel, then set it back to `0` |
+| Turn Discord reports on | Set `Enabled` to `true` **and** paste a real `WebhookURL` |
+| Test that it works right now | Set `SendTestOnServerStart` to `true`, restart, check the channel, then set it back to `false` |
 | Rename the bot | Change `Username` |
 | Change the boss-kill wording | Edit `BossKillMessageTemplate` (use `{PLAYER}` and `{BOSS}`) |
-| Change a faction's capture colour | Edit the matching `#RRGGBB` under `ColorsHex` |
-| Turn everything off | Set `Enabled` to `0` (or clear `WebhookURL`) |
+| Change a faction's capture colour | **Currently not possible** — the loader resets edited `ColorsHex` values to the defaults (see the known issue above) |
+| Turn everything off | Set `Enabled` to `false` (or clear `WebhookURL`) |
 
 **Complete example (`war_webhook.json`):**
 
 ```json
 {
-    "Enabled": 1,                                  ← 1 = send, 0 = off
+    "Enabled": true,                               ← true = send, false = off
     "WebhookURL": "https://discord.com/api/webhooks/123456/abcdEFgh",  ← your Discord link
     "Username": "DeadmansEcho War",                ← poster name in Discord
     "AvatarURL": "",                               ← optional avatar image URL
     "EmbedTitle": "Zone eingenommen!",             ← your capture title (kept as set)
     "ColorsHex": {
-        "Neutral": "#ffeb0a",                      ← yellow (also Bandits)
+        "Neutral": "#ffeb0a",                      ← yellow (also Bandits) — edits are reset, see known issue
         "West": "#0058e6",                         ← blue
         "East": "#e6000f"                          ← red
     },
     "MessageTemplate": "Zone {ZONE} wurde eingenommen von Spieler {PLAYER} fuer Fraktion {FACTION}!",  ← your capture body (kept as set)
-    "SendTestOnServerStart": 0,                    ← 1 = send a test at boot
+    "SendTestOnServerStart": false,                ← true = send a test at boot
     "TestMessageTemplate": "[TEST] Serverstart: Webhook OK ({TIME})",
     "BossKillEmbedTitle": "Boss Kill!",
     "BossKillMessageTemplate": "{PLAYER} was killed by '{BOSS}'!",

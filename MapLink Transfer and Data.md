@@ -16,8 +16,8 @@ Server validation
   -> item blacklist of the TARGET server (deny + notification if hit)
   -> balance >= Cost? -> currency items removed
   -> transfer point stamped on the character (IsBeingTransferred = true)
-  -> full character snapshot (PlayerDataStore) -> UFramework player DB
-  -> public record "<ServerID>~<ArrivalPoint>" -> UFramework public DB
+  -> full character snapshot (PlayerDataStore) -> DME_Api player DB
+  -> public record "<ServerID>~<ArrivalPoint>" -> DME_Api public DB
   -> MAPLINK_REDIRECTKICKED RPC (Name/IP/Port/Password of the target)
   -> 350 ms later: character killed + body flagged for deletion
 Client
@@ -44,7 +44,7 @@ The respawn-server flow ([[Map-Link]] → Respawn-Server Selection) uses the sam
 | Sickness | active persistent modifiers (with attached time), agent pool (viruses), stomach contents (amount, food stage, agents, temperature), persistent symptoms |
 | Bleeding | bleeding-source bits **including remaining active time** per source |
 | Arrows | stuck arrows (type, position, angle, pivot) are re-attached on arrival |
-| Inventory | full inventory tree incl. item in hands (serialized via UFramework `UEntityStore`) |
+| Inventory | full inventory tree incl. item in hands (serialized via `DME_Api_EntityStore`) |
 
 Not migrated: anything a server-local mod stores outside the vanilla player (unless that mod hooks `OnUFSave`/`OnUFLoad` itself).
 

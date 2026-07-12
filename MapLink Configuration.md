@@ -1,6 +1,6 @@
 # MapLink Configuration
 
-Field-by-field reference for the MapLink config (stored as UFramework global `"MapLink"`, schema: `Schema/MapLink.json`). Edit via the UFramework settings panel or directly in your API storage — see [[MapLink Setup]].
+Field-by-field reference for the MapLink config (stored as DME_Api global `"MapLink"`, schema: `Schema/MapLink.json`). Edit it directly in your API storage — see [[MapLink Setup]].
 
 Top level:
 
@@ -23,7 +23,7 @@ One entry per hive server.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `Name` | string | **Must equal the server's `ServerID` in UniversalApi.json.** Referenced by every other section. |
+| `Name` | string | **Must equal the server's `ServerID` in DME_Api.json.** Referenced by every other section. |
 | `Map` | string | World name, shown to players. Normalized display names exist for `enoch`(+gloom), `chernarusplus`(+gloom), `deerisle`, `chiemsee`, `rostow`, `namalsk`, `esseker`, `sakhal`; anything else is shown capitalized. |
 | `IP` | string | Public IP the **clients** reconnect to. |
 | `Port` | int | Game port (default 2302). |
@@ -78,7 +78,7 @@ Where players can start a transfer.
 | Field | Type | Notes |
 |-------|------|-------|
 | `ID` | int | Referenced by `AcceptedCurrencyId`. |
-| `Name` | string | Registered with UFramework's `UCurrency` under this name. |
+| `Name` | string | Registered with the framework's `DME_Api_Currency` under this name. |
 | `Icon` | string | `coins`, `coins2`, `pound`, `starticket`, `ruble`, `yen`, `dollar`, `ticket`, `euro` (from `maplink_money`) or a full `set:`/`.paa`/`.edds` path. |
 | `CanUseRuinedBills` | 0/1 | Whether ruined items still count. |
 | `MoneyValues[]` | array | `Item` (class name) → `Value` (int). Player balance = sum over inventory. |

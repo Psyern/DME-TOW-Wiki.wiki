@@ -1,12 +1,22 @@
 # Map-Link
 
-`DME_Map-Link` (mod name **MapLink**) is a cross-server transfer and fast-travel mod for the **Deadmans Echo** hive, maintained by **Psyern**. Players travel between the hive's servers through in-world departure terminals; their character data is carried across via the **UFramework** API, and travel is paid for through a configurable ticket / currency economy. It is based on the GPL-licensed MapLink by DaemonForge, further developed by Deadmans Echo (respawn-server selection, per-destination item blacklist, 1.29 modernization).
+`DME_Map-Link` (mod name **MapLink**) is a cross-server transfer and fast-travel mod for the **Deadmans Echo** hive, maintained by **Psyern**. Players travel between the hive's servers through in-world departure terminals; their character data is carried across via the **Psyerns Framework** API (`DME_Api`), and travel is paid for through a configurable ticket / currency economy. It is based on the GPL-licensed MapLink by DaemonForge, further developed by Deadmans Echo (respawn-server selection, per-destination item blacklist, 1.29 modernization, re-target from daemonforge's UFramework onto Psyerns_Framework).
 
 ---
 
 ## Dependency
 
-- **UFramework** (`requiredAddons[] = {"UFramework"}`) — provides the API, database and settings binding. It must load **before** MapLink. Runtime configuration is done through the UFramework settings panel (schema `Schema/MapLink.json`, template `MapLink/data/mod-settings.html`).
+- **Psyerns_Framework** (`requiredAddons[] = {"Psyerns_Framework"}`) — provides the REST API client (`DME_Api`), player database and currency system. It must load **before** MapLink. Configuration lives in the `MapLink` globals document of the API storage (JSON schema: `Schema/MapLink.json`); there is currently no settings panel — the shipped template `MapLink/data/mod-settings.html` is unused.
+
+### Optional compatibility PBOs (`DME_Map-Link_com/`)
+
+| PBO | Adds |
+|-----|------|
+| `MapLinkTerjeCompatibility` | carries Terje player records (medicine/skills) across transfers via the `PlayerDataStore` |
+| `MapLinkDayZDogCompatibility` | DayZ-Dog `PlayerBase` hook so dog ownership survives a transfer |
+| `MapLinkExpansionHeliTerminal` | makes the Expansion UH-1H usable as a flying departure terminal |
+
+Each loads only alongside its target mod and is skipped otherwise.
 
 ---
 
@@ -18,7 +28,7 @@ Three core functions:
 2. **Cross-server transfer with character migration.** On travel the player's data is carried to the destination server and the client is redirected to reconnect there, arriving at the destination's spawn point with spawn protection.
 3. **Respawn-server selection.** On death/respawn the player can choose which hive server to respawn on (RespawnServer overrides, including an `ANYBLANK` catch-all).
 
-Player data migrated via the UFramework API includes health zones, stats, modifiers, agents, stomach, bleedings, symptoms, arrows and inventory. (The serialization/transport internals are handled by UFramework — see the mod README for details.)
+Player data migrated via the `DME_Api` includes health zones, stats, modifiers, agents, stomach, bleedings, symptoms, arrows and inventory. (The serialization/transport internals are handled by the framework — see [[MapLink Transfer and Data]] for details.)
 
 ---
 
@@ -34,7 +44,7 @@ The terminal is a static building entity, and travel points are defined in confi
 
 ## Ticket Economy
 
-Each **arrival point reference** (`MapLinkArrivalPointsRef`) carries a `Cost` and an `AcceptedCurrencyId`, so every destination has its own price in a chosen currency. Currencies (`MapLinkCurrency`) are configurable; each maps a set of item class names to point values (`MapLinkMoneyValue` = `Item` -> `Value`) and is registered with UFramework's `UCurrency`. Two currencies are built in by default:
+Each **arrival point reference** (`MapLinkArrivalPointsRef`) carries a `Cost` and an `AcceptedCurrencyId`, so every destination has its own price in a chosen currency. Currencies (`MapLinkCurrency`) are configurable; each maps a set of item class names to point values (`MapLinkMoneyValue` = `Item` -> `Value`) and is registered with the framework's `DME_Api_Currency`. Two currencies are built in by default:
 
 | Currency | ID | Pays with |
 |----------|----|-----------|
@@ -50,7 +60,7 @@ The per-map ticket items are `Paper`-derived inventory items (`Ticket_base` "Bla
 ```
 Open terminal menu  ->  pick destination  ->  pay Cost in accepted currency
    ->  item-blacklist check for the target server
-   ->  player data serialized + sent via UFramework API
+   ->  player data serialized + sent via DME_Api
    ->  MAPLINK_REDIRECTKICKED RPC (target Name / IP / Port / Password) to the client
    ->  client reconnects to the destination server
    ->  spawn at the arrival point + spawn protection
@@ -78,7 +88,7 @@ On death/respawn a menu lets the player choose the hive server to respawn on:
 
 ## Configuration
 
-Config is loaded and saved through UFramework (`UF().Rest().GlobalsLoad/Save("MapLink", ...)`). The `MapLinkConfig` object holds four lists:
+Config is loaded and saved through the framework (`DME_Api().Rest().GlobalsLoad/Save("MapLink", ...)`). The `MapLinkConfig` object holds four lists:
 
 | Field | Purpose |
 |-------|---------|

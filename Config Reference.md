@@ -1,6 +1,6 @@
 # Config Reference
 
-Every JSON config DME-WAR reads lives under `$profile:DeadmansEcho/War/`. This page is a lookup index: each file, a one-line purpose, and the wiki page for the system that owns it. All files auto-generate on first start (see [[Getting Started]]); for the raw directory layout and load order, see [[Server Setup]].
+Every JSON config the **DME_War core mod** reads lives under `$profile:DeadmansEcho/War/`. The **sub-mods use their own profile locations**: DME_Nuke uses `$profile:DeadmansEcho/Nuke/`, Virtual Storage uses `$profile:DME_Virtual_Storage/`, the Startscreen uses `$profile:DeadmansEcho/StartScreen/` (config) plus `$profile:DME_Startscreen/Players/` (per-player state), Custom Sets uses `$profile:DeadmansEcho/CustomSets/`, and MapLink stores its config in the DME_Api storage (see the sub-mod table below). This page is a lookup index: each file, a one-line purpose, and the wiki page for the system that owns it. Most files auto-generate on first start (see [[Getting Started]]); for the raw directory layout and load order, see [[Server Setup]].
 
 > **Never edited a config before? Start here: [[Editing Configs]]** — it teaches JSON basics, safe editing, how to apply changes, and how to avoid the mistakes that break a file. Every setting below is explained field-by-field on the detailed pages.
 
@@ -50,7 +50,8 @@ The tables below are a quick lookup: which file does what, and where its detaile
 | File | Purpose | System |
 |------|---------|--------|
 | `Crates.json` | POI crate spawn config (interval, despawn, loot mapping) | [[Zone Capture]] |
-| `LootPresets.json` | Loot presets referenced by `Crates.json` and Boss rewards | [[Zone Capture]] |
+| `LootPresets.json` | Loot presets referenced by `Crates.json` (POI crates only) | [[Zone Capture]] |
+| `CrateState.json` | Runtime crate schedule/active-crate state — do not edit | [[Config State Files]] |
 
 ## UI & Notifications
 
@@ -59,7 +60,7 @@ The tables below are a quick lookup: which file does what, and where its detaile
 | `UI.json` | Client UI settings (nametag rank display) | [[Nametags and HUD]] |
 | `DME_Tags.json` | Nametag config (admin IDs, feature toggles) | [[Nametags and HUD]] |
 | `war_webhook.json` | Discord webhook config (URL, templates, colors) — reports zone captures/sabotage | [[Zone Capture]] |
-| `teleport_config.json` | Fast travel / teleport config | [[Map-Link]] |
+| `teleport_config.json` | Fast travel / teleport config | [[Config UI and Notifications]] |
 | `roadblock_state.json` | Roadblock system state | [[Server Setup]] |
 
 ## Per-Player State
@@ -67,7 +68,8 @@ The tables below are a quick lookup: which file does what, and where its detaile
 | File | Purpose | System |
 |------|---------|--------|
 | `Players/<steam64>.json` | Per-player persistence: `PlayerName`, `Faction`, `Alignment`, `FactionChangeCooldownUntil`, `TeamKills` | [[Faction System]] |
-| `Boss/TreeProgress/<steam64>.json` | Per-player Boss-Tree kill progress | [[Boss System]] |
+| `Boss/TreeProgress/<steam64>.json` | Per-player Boss-Tree kill progress — do not edit | [[Config State Files]] |
+| `Boss/PlayerCallCooldowns/<steam64>.json` | Per-player boss-call cooldowns (boss class → unix expiry); delete to reset | [[Boss Call and Spawn]] |
 
 ## Boss (`Boss/`)
 
@@ -86,11 +88,23 @@ The tables below are a quick lookup: which file does what, and where its detaile
 |------|---------|--------|
 | `ExpBridge/*.json` | Expansion market/quest integration configs (faction/rank-gated trading, quest → faction point rewards) | [[Faction System]] |
 
+## Sub-mod configs (outside `War/`)
+
+| File | Purpose | System |
+|------|---------|--------|
+| `DeadmansEcho/Nuke/nuke_config.json` | Nuke targets + ControlCenter position. **Read by two consumers:** the DME_Nuke effect mod and the DME_War mission service (`DMEW_NukeMissionConfigService`). The War service does **not** auto-create it — without the file (or with `ControlCenterPos` unset) the server logs "ControlCenter spawn skipped" and no control center spawns. | [[Nuke System]] |
+| `DeadmansEcho/Nuke/nuke_state.json` | Persistent nuke fallout state | [[Nuke System]] |
+| `DeadmansEcho/CustomSets/dme_custom_sets.json` | Custom Sets definitions | [[Custom Sets]] |
+| `DeadmansEcho/StartScreen/config.json` (+ `Loadouts.xml`, `Respawns.xml`) | Startscreen config | [[Startscreen]] |
+| `DME_Startscreen/Players/<steam64>.json` | Startscreen per-player state (faction/spawn choices) | [[Startscreen]] |
+| `DME_Virtual_Storage/Settings.json` (+ `Containers/`) | Virtual Storage admin settings and binary container data | [[Virtual Storage]] |
+| MapLink config | Not a profile file — lives as the Globals document `"MapLink"` in the DME_Api storage (schema `Schema/MapLink.json`) | [[MapLink Configuration]] |
+
 ## Notes
 
 - Both boss config files and both boss loot files are **schema-versioned and auto-migrated** on load — never lower a `Version` field manually, and keep a backup before editing (see [[Boss System]] for the version history).
-- `LootPresets.json` is shared between POI crates and boss rewards; `DMEBossRewards.json` (menu previews) is separate from `LootRewards.json` (actual crate loot).
-- `roadblock_state.json` and `teleport_config.json` back auxiliary systems that do not yet have a dedicated wiki page; manage them from [[Server Setup]] / [[Map-Link]].
+- `LootPresets.json` is used **only for POI crates** (`Crates.json` maps POI types to its presets). Boss loot comes exclusively from `Boss/LootRewards.json`; `DMEBossRewards.json` (menu previews) is separate from `LootRewards.json` (actual crate loot).
+- `teleport_config.json` is documented field-by-field in [[Config UI and Notifications]]. `roadblock_state.json` backs an auxiliary system without a dedicated wiki page; manage it from [[Server Setup]].
 - The [[Secure Container]] sub-mod uses a per-player `.dat` outside this tree — it is **not** JSON and is not listed here (path: `$profile:DME_Secure_Container/dmee_storage/profiles/<steam64>.dat`).
 
 **Related:** [[Server Setup]], [[Boss System]], [[Zone Capture]], [[AI Backup]], [[Faction System]], [[Nametags and HUD]]

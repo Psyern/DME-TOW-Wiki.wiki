@@ -46,6 +46,10 @@ DME-WAR **reuses that "Rep" text slot for the rank** instead: the `RepText` widg
 - **Boss HP bar** renders for bosses flagged `ShowHPBar` (see [[Boss System]]).
 
 ## Update throttling
-`MissionGameplay.OnUpdate` accumulates `timeslice` and runs the name-tag + HUD managers at roughly **6–7 Hz** rather than every frame — each `Update()` sweeps all players / AI with raycasts and widget mutations, which would otherwise dominate client frame-time in dense scenes. A distance pre-filter skips raycasts for targets beyond ~**80 m** (player tags default to 50 m, AI to 80 m). See [[Performance and Scaling]].
+`MissionGameplay.OnUpdate` accumulates `timeslice` and runs the name-tag + HUD managers at roughly **60 Hz** (`DMEW_TAG_UPDATE_INTERVAL_SEC = 0.0166`) rather than every frame — each `Update()` sweeps all players / AI with raycasts and widget mutations, so the cap mainly matters for clients running above 60 FPS. A distance pre-filter skips raycasts for targets beyond ~**80 m** (player tags default to 50 m, AI to 80 m). See [[Performance and Scaling]].
+
+## Debug log & legacy config migration
+- **Debug log:** `DME_Logger` writes to `$profile:DMETAG/DMETAG_Debug.txt` — server-only (client writes are skipped), buffered and flushed at most every **5 s**. Debug-level entries only appear when `DebugLevel > 0` in `DME_Tags.json`.
+- **Legacy migration:** on load, if `DME_Tags.json` is missing but the old `DMETAG_Config.json` exists (both under `$profile:DeadmansEcho/War/`), the legacy file is read, patched, and saved under the new name `DME_Tags.json` automatically.
 
 **Related:** [[Faction System]] · [[Zone Capture]] · [[Map-Link]] · [[Boss System]] · [[Performance and Scaling]] · [[Config Reference]]

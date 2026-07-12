@@ -58,6 +58,8 @@ After validation passes (`RequestPlayerCallSpawn`):
 
 The guards spread in a ring around the boss (`BossRadiusMax`, default 120 m) — that is guard scatter, not boss scatter.
 
+**Cooldown persistence:** call cooldowns survive restarts — `DMEBossPlayerCallCooldownService` writes one JSON file per player to `$profile:DeadmansEcho/War/Boss/PlayerCallCooldowns/<steam64>.json` with the shape `{ "PlayerSteam64": "...", "Cooldowns": { "<bossNPCClass>": <unix expiry timestamp> } }`. Expired entries are pruned automatically on first load. Deleting a player's file resets all of that player's call cooldowns.
+
 ---
 
 ## Planned: "Radius X" Spawn Scatter
