@@ -18,8 +18,10 @@ All files are **created automatically with defaults** on first server start — 
 
 **Config location:** `$profile:PsysVoteSystem/Config.json` (the "modern" path — this is what the live server uses)
 **Legacy location:** `$profile:DeadmansEcho/voteconfig.json` — only read if the modern file does **not** exist. If neither exists, the modern file is created with defaults.
-**Loaded:** server start (`DMEVoteConfig.Load()`), dedicated server only.
-**Class in code:** `DMEVoteConfig` (`DME-VoteSystemV2/Scripts/3_Game/config/DMEVoteConfig.c`)
+**Loaded:** server start (`Load()`, called from the mod's `MissionServer.OnInit()`), dedicated server only.
+**Class in code:** `obfc_DMEVoteConfig` (`DME-VoteSystemV2/Scripts/3_Game/config/DMEVoteConfig.c`)
+
+> The mod's source classes carry the `obfc_` / `obfm_` / `obfv_` obfuscation prefixes (class / method / variable). Only the JSON field names below matter for editing the config — they are **not** prefixed.
 
 > **Which folder is which?** The mod uses **two** profile folders: `$profile:PsysVoteSystem/` holds only the config, while `$profile:DeadmansEcho/Votes/` holds all runtime state (`database.json` + one JSON per player). The config field `ProfileFolderName` (default `"DeadmansEcho"`) is declared but currently **unused** — all state paths are hardcoded to `DeadmansEcho`. Changing it has no effect.
 
@@ -57,6 +59,7 @@ All files are **created automatically with defaults** on first server start — 
 | `MessageColorInfo` | int (ARGB) | `-256` | Chat color for info messages (yellow). |
 | `MessageColorWarning` | int (ARGB) | `-23296` | Chat color for warnings. `-23296` = `ARGB(255,255,165,0)` (orange). |
 | `AdminSteam64Ids` | string[] | `[]` | Steam64 IDs allowed to use admin `#vote` commands (in addition to COT `DMEVote.Admin` permission holders). |
+| `VoteLogLevel` | int | `0` | Log verbosity: `0` = errors only, `1` = info, `2` = debug. Applied at load. (Named `VoteLogLevel`, not `LogLevel`, because `LogLevel` collides with a type from another server mod.) |
 
 ### Legacy alias handling — `ApplyCompatibilityOverrides()`
 
@@ -71,7 +74,7 @@ Runs on **every load and save**. In order:
 
 ### State files (do not edit while the server runs)
 
-**`$profile:DeadmansEcho/Votes/database.json`** — global state, class `DMEVoteDatabase`:
+**`$profile:DeadmansEcho/Votes/database.json`** — global state, class `obfc_DMEVoteDatabase`:
 
 | Field | Type | Meaning |
 |-------|------|---------|
@@ -82,8 +85,11 @@ Runs on **every load and save**. In order:
 | `AllPlayerSteamIDs` | string[] | All known player Steam64 IDs (Steam64 only — Bohemia IDs are cleaned out on load). |
 | `SteamToBohemiaMap` / `BohemiaToSteamMap` | map | Steam64 ↔ Bohemia ID mappings (needed because the API keys by Steam64, the game by Bohemia ID). |
 | `SteamToVoteNameMap` / `VoteNameToSteamMap` | map | Steam64 ↔ vote-site username mappings (created via `#vote linkme` / `#vote link`). |
+| `LastSeenTimestampMap` | map | Steam64 → last successful connect/claim (Unix seconds). |
+| `VoteNotFoundCountMap` | map | Steam64 → number of consecutive "vote not found" API answers. |
+| `OfflineClaimCursor` | int | Round-robin position of the offline-claim poll, persisted so a restart cannot starve the cursor. |
 
-**`$profile:DeadmansEcho/Votes/<Steam64>.json`** — one file per player, class `DMEPlayerVoteData`: `SteamID`, `BohemiaID`, `PlayerName`, `TotalVotes`, `LastKnownAPIVotes` (API counter watermark; a lower API value is treated as a monthly counter reset and re-synced without paying out), `WeeklyVotes`, `MonthlyVotes`, `PendingBitcoins` (unclaimed reward balance), `TotalBitcoinsReceived`, `LastVoteTimestamp`, `LastRewardTimestamp`.
+**`$profile:DeadmansEcho/Votes/<Steam64>.json`** — one file per player, class `obfc_DMEPlayerVoteData`: `SteamID`, `BohemiaID`, `PlayerName`, `TotalVotes`, `LastKnownAPIVotes` (API counter watermark; a lower API value is treated as a monthly counter reset and re-synced without paying out), `WeeklyVotes`, `MonthlyVotes`, `PendingBitcoins` (unclaimed reward balance), `TotalBitcoinsReceived`, `LastVoteTimestamp`, `LastRewardTimestamp`, plus the deferred top-voter announcement fields `PendingWeeklyWinPlace` / `PendingWeeklyWinAmount` and `PendingMonthlyWinPlace` / `PendingMonthlyWinAmount` (place `0` = nothing pending, `1`–`3` = the place won; set at reset time and delivered on the winner's next login, because resets run at server start when winners are practically always offline).
 
 ### Chat commands (`#vote ...`)
 
@@ -93,11 +99,11 @@ The `#` prefix passes through Expansion chat to the vanilla handler. Public comm
 
 ## 2. PsyernsRadioShowV2 — Radio Stations
 
-**Purpose:** a multiplayer-synchronized radio system. Vehicles (any `CarScript`, radio menu via hotkey) and portable `TransmitterBase` radios (PersonalRadio, BaseRadio) play one of **7 preset stations** — West, East, DME, Enklave, LostSignal, FreeSpirit, Bandits. The server syncs only state (on/off, track ID, seek position, volume) via RPC; the audio itself ships as `.ogg` tracks inside the PBOs, so all players hear the same track at the same position, including late joiners. Powered radios attract zombies, and radio sound bypasses earplugs (configurable).
+**Purpose:** a multiplayer-synchronized radio system. Vehicles (any `CarScript`, radio menu via hotkey) and portable `TransmitterBase` radios (PersonalRadio, BaseRadio) play one of **7 preset stations** — West, East, DME, Enklave, LostSignal, FreeSpirit, Bandits. The server syncs only state (on/off, track ID, seek position, volume) via RPC; the audio itself ships as `.ogg` tracks inside the PBOs, so all players hear the same track at the same position, including late joiners. Powered radios attract zombies, and radio sound bypasses earplugs — both configurable.
 
 **Main config:** `$profile:DeadmansEcho/PsyernsRadioShow/psyernsradioshow.json`
 **Legacy location:** `$profile:DeadmansEcho/psyernsradioshow.json` — migrated to the new path automatically.
-**Loaded:** on first `RadioConfig.GetInstance()` call; versioned (`ConfigVersion`, current `2`) with automatic migration of older files.
+**Loaded:** on first `RadioConfig.GetInstance()` call; versioned (`ConfigVersion`, current `3`) with automatic migration of older files.
 **Class in code:** `RadioConfigData` (`PsyernsRadioShowV2/Scripts/3_Game/RadioConfig.c`)
 
 > The fields are booleans in code; `JsonFileLoader` writes them as `0` / `1` in the generated file. Both forms are accepted.
@@ -106,7 +112,7 @@ The `#` prefix passes through Expansion chat to the vanilla handler. Public comm
 
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
-| `ConfigVersion` | int | `2` | Config schema version. Managed by the mod — do not change. Older files are migrated up automatically. |
+| `ConfigVersion` | int | `3` | Config schema version. Managed by the mod — do not change. Older files are migrated up automatically. |
 | `GlobalVolume` | float | `0.8` | Master volume multiplier for all radio playback (0.0–1.0). |
 | `DebugMode` | bool | `false` | Verbose `[PsyernsRadioShow]` logging. |
 | `EarplugBypass` | bool | `true` | Radio sound ignores equipped earplugs (keeps full volume). |
@@ -117,6 +123,10 @@ The `#` prefix passes through Expansion chat to the vanilla handler. Public comm
 | `RadioLostSignalActive` | bool | `true` | Station 5 (Lost Signal Radio). |
 | `RadioFreeSpiritActive` | bool | `true` | Station 6 (Free Spirit Radio). |
 | `RadioBanditsActive` | bool | `true` | Station 7 (Bandits Radio). |
+| `ZombieAttractorEnabled` | bool | `true` | Server-side noise that draws infected to a playing radio. `false` = powered radios no longer attract zombies. Added in `ConfigVersion` 3 (performance fix); v2 files get these four fields on the next start. |
+| `ZombieAttractorInterval` | float (seconds) | `4.0` | How often the noise is emitted. The interval doubles as the noise lifetime, so two noises never overlap. Higher = less server work. |
+| `ZombieAttractorBaseMultiplier` | float | `0.5` | Strength multiplier of the emitted noise. |
+| `ZombieAttractorPlayerRange` | float (meters) | `150.0` | Only emit when a player is within this range. `<= 0` disables the proximity check (noise is always emitted). |
 | `DisableSeekForDebug` | bool | `false` | Debug only: disables the server-side seek-position sync (tracks start from 0 instead of the synced position). Leave off in production. |
 
 ### Child PBO — station/track overrides (`radio-child.json`)
@@ -147,13 +157,13 @@ The sibling mod **`PsyernsRadioShowV2Child`** replaces individual station tracks
 **Purpose:** shared server-side framework used by the other companion mods (and the DME web integrations): REST/WebClient with named endpoints, Discord notifications, kill feed, alert system, whitelist, player lookup, leaderboard export and the AuctionHouse WordPress bridge. Since 2026-07 it also carries the `DME_Api` integration — that file (`DME_Api.json`) is documented in [[MapLink Setup]]. The framework ships its own full documentation (repo `Psyerns_Framework/README.md` and `data/PsyernsFrameworkConfig.example.md`), so this section stays short.
 
 **Main config:** `$profile:DeadmansEcho/PsyernsFramework/PsyernsFrameworkConfig.json`
-**Class in code:** `PF_WebConfig` (`Psyerns_Framework/scripts/3_Game/Psyerns_Framework/Web/Config/PF_WebConfig.c`), versioned with auto-upgrade (`CURRENT_VERSION = 4`).
+**Class in code:** `PF_WebConfig` (`Psyerns_Framework_V2/scripts/3_Game/Psyerns_Framework/Web/Config/PF_WebConfig.c` — the PBO folder is `Psyerns_Framework_V2`), versioned with auto-upgrade (`CURRENT_VERSION = 4`).
 **Reference:** `PsyernsFrameworkConfig.example.json` in the repo root (commented).
 
 Structure (booleans serialize as `0`/`1`):
 
 - **Core:** `ConfigVersion`, `EnableDebugLogging`, `DefaultRetryCount` (3), `QueueMaxSize` (100), `EnableServerStartNotification`, `ServerStartDelaySeconds` (30), `ServerName`, `DiscordAvatarUrl`.
-- **`Endpoints[]`** — named HTTP targets, each `{ Name, BaseUrl, ApiKey, Enabled, RateLimitMs }`. Defaults include `WordPress`, `Discord`, `Leaderboard` and `TopGames` (the latter is auto-created/synced by DME-VoteSystemV2, see section 1).
+- **`Endpoints[]`** — named HTTP targets, each `{ Name, BaseUrl, ApiKey, Enabled, RateLimitMs }`. All four defaults — `WordPress`, `Discord`, `Leaderboard` and `TopGames` — are re-created by the framework itself on every load if missing; DME-VoteSystemV2 additionally fills and syncs the `TopGames` entry (see section 1). `WordPress` and `Leaderboard` deliberately share one auto-generated API key, because the WordPress plugin validates both against the same `pf_api_key`.
 - **Feature toggles:** `EnableWhitelist`, `EnablePlayerLookup`, `EnableServerStatus` (+ `ServerStatusIntervalSeconds`), `EnableKillFeed` (+ `WebhookUrls[]`), `EnableDiscordEvents` (+ `DiscordWebhookId`/`DiscordWebhookToken`), `EnableAlertSystem`, `EnableServerStopNotification`, `EnableHeartbeat` (+ `HeartbeatIntervalSeconds`), `EnableModUpdateNotification`, `EnableQuestNotifications`.
 - **`AlertRules[]`** — each `{ TriggerType, Radius, PosX, PosY, PosZ, WebhookUrl, MessageTemplate }` (e.g. `zone_enter` with `{playerName}`/`{posX}`/`{posZ}` placeholders).
 - **`AdminIDs[]`** — Steam64 IDs for framework admin actions (e.g. ingame config reload).

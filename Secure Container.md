@@ -25,7 +25,7 @@ All cases derive from a common `DME_SecureContainer_Base : Container_Base`. The 
 The base class reimplements the four A6 features directly on `DME_SecureContainer_Base` (no A6 base class):
 
 - **Indestructible** — `EEOnDamageCalculated()` returns `false`, backed by a config `DamageSystem` block (`hitpoints = 100000000`, FragGrenade armor).
-- **Item whitelist / blacklist** — `CanReceiveItemIntoCargo()` honours a configurable `ItemList` + `ItemListMode`.
+- **Item whitelist / blacklist** — `CanReceiveItemIntoCargo()` honours a configurable `ItemList` + `ItemListMode` from `$profile:DME_Secure_Container/Settings.json` (`DME_SecureSettings`; `ItemListMode` `0` = no filter, `1` = blacklist, `2` = whitelist — the shipped default is **`1`** with `["Clothing", "Weapon_Base"]`). Field-by-field reference: [[Config Sub-Mods]].
 - **Access lock** — cargo display, release and attachment detach are blocked while the owner is restrained or unconscious.
 - **Lifetime refresh** — `OnWasAttached` / `OnWasDetached` maintain owner assignment and lifetime.
 
@@ -122,8 +122,11 @@ the slot name plus `IsKindOf`, without a compile-time dependency.
 
 ### The original A6 mod must not be loaded alongside
 
-The asset PBO is a **drop-in replacement** for `A6_SecureContainers` — same `CfgPatches` class,
-same `$PBOPREFIX$`. If the original mod is loaded as well, two things break:
+The mod no longer carries the A6 identity: its `CfgPatches` class and `$PBOPREFIX$` are both
+`DME_Secure_Container`, and the only thing left of A6 are the five alias classes
+`A6_SecureContainer_Alpha … _Kappa`, which inherit 1:1 from the `DME_SecureContainer_*` classes so
+already-persisted A6 items keep resolving. It is therefore **not** a name-level drop-in — loading the
+original mod alongside is not blocked by the engine, and two things break if you do:
 
 1. Both declare `SurvivorBase { attachments[] += {"SecureContainer"} }`. Config merging appends
    without deduplication, so the player gets **two secure container slots**, one of which can
@@ -136,10 +139,12 @@ runs. `DME_ContainerStorageManager.DME_CheckSlotConflict()` therefore reports it
 
 ```
 SLOT CONFLICT: 'SecureContainer' is declared 2x on SurvivorBase.
+  -> The player gets 2 secure container slots; all but one stay empty and useless.
   -> Remove the original 'A6_SecureContainers' mod from -mod: the DME assets PBO replaces it.
 ```
 
-A count of `0` is reported as well — that means the asset PBO is not loaded at all.
+A count of `0` is reported as well (`SLOT MISSING: 'SecureContainer' not declared on SurvivorBase`)
+— that means the mod's PBO is not loaded at all.
 
 ---
 

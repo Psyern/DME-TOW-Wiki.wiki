@@ -39,7 +39,7 @@ Each failed check returns specific yellow feedback ("Cooldown: Ns.", "Zone backu
 `DMEW_AiBackupService.SpawnSquad`:
 - Server-only. Reads the zone's spawn points from the `ZoneBackUp` map (keys `Zone1`–`Zone5`); aborts if none configured.
 - Count `SpawnCount` (default 4, clamped to a **maximum of 4**).
-- Loadout rolled per unit from `LoadoutWest1..4` / `LoadoutEast1..4` (falls back to the generic `LoadoutWest`/`LoadoutEast`, then to the AI.json guard loadout). Each loadout is validated against `$profile:ExpansionMod/Loadouts/` before spawn.
+- Loadout rolled per unit from one flat candidate pool (`DMEW_PickRandomBackupLoadout`): `LoadoutWest1..4` / `LoadoutEast1..4` **and** the generic `LoadoutWest`/`LoadoutEast` are all inserted into the same list, and one entry is drawn uniformly. The generic name is therefore only a true *fallback* when the four numbered slots are empty — if they are filled it is simply a fifth equally likely option. An empty pool falls through to the AI.json guard loadout. Each loadout is validated against `$profile:ExpansionMod/Loadouts/` before spawn; a missing file aborts the whole request with `Loadout not found: <name>`.
 - Each unit spawns at a random configured point with random yaw via `DMEW_ExpansionBridge.SpawnAIWithLoadout`, is registered with `DMEW_AIRelationships`, tagged with faction name-tag data, and given an `ALTERNATE` waypoint patrol around its spawn point.
 - Auto-despawn after `DespawnAfter` (default 900 s), which also unlocks the zone.
 
@@ -54,8 +54,8 @@ Each failed check returns specific yellow feedback ("Cooldown: Ns.", "Zone backu
 | `CostFactionPoints` | 200 | Point cost |
 | `SpawnCount` | 4 | Squad size (max 4) |
 | `DespawnAfter` | 900 | Squad lifetime / zone lock |
-| `LoadoutWest` / `LoadoutEast` | "" | Generic per-faction fallback loadout |
-| `LoadoutWest1..4` / `LoadoutEast1..4` | "" | Per-faction loadout pool |
+| `LoadoutWest` / `LoadoutEast` | "" | Generic per-faction loadout — joins the same random pool as the numbered slots |
+| `LoadoutWest1..4` / `LoadoutEast1..4` | "" | Per-faction loadout pool (uniform pick) |
 | `ZoneBackUp` | Zone1–5 → [] | Per-zone spawn-point arrays |
 
 `ai_backup_state.json` is a **separate** persistence layer (cooldowns, active locks, per-zone timers) and is **not** touched by config reloads.

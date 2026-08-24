@@ -7,7 +7,7 @@ The two files are:
 | File | Full path | What it controls |
 |------|-----------|------------------|
 | `POIs.json` | `$profile:DeadmansEcho/War/POIs.json` | The capturable **objectives** (zones): where the power switch, three antennas and the main radio stand, how long each step takes, the capture cooldown, and optional helicopter / AI options. |
-| `dme_warzones.json` | `$profile:DeadmansEcho/War/dme_warzones.json` | The **PvP / PvE zones** drawn on the map: which areas allow player-vs-player combat (`WAR`), which are safe (`PVE`), their shapes, and how long PvP stays "hot" after you leave a war zone. |
+| `dme_warzones.json` | `$profile:DeadmansEcho/War/dme_warzones.json` | The **PvP / PvE zones** drawn on the map: which areas allow player-vs-player combat (`WAR`), which are safe (`PVE`), their shapes, and how long the PvP state lingers after you leave a war zone. |
 
 > `$profile:` is the server's **profile folder** — the same folder your server logs are in. Your host's file browser or FTP will show it as something like `.../profiles/DeadmansEcho/War/`. See [[Server Setup]] for the exact location on your host.
 
@@ -22,7 +22,8 @@ An older file named `Warzone.json` also exists (shipped in the example configs).
 3. **Use a JSON-aware editor.** Notepad++ or VS Code will highlight a missing comma or bracket. A single typo (a missing `,` or `}`) makes the whole file fail to load.
 4. **Changes do not apply instantly.** After you save, either:
    - **Restart the server** (always works), **or**
-   - **Hot-reload** in-game: an admin using **Community Online Tools (COT)** can trigger the DME-WAR config reload for the "POI" category, which re-reads `POIs.json`, `dme_warzones.json` and `Warzone.json` **without a restart**. Hot-reload does **not** wipe live zone ownership or capture progress (that lives in `POIState.json`, which is left untouched). See [[Editing Configs]].
+   - **Hot-reload** in-game: an admin using **Community Online Tools (COT)** can trigger the DME-WAR config reload for the "POI" category. Hot-reload does **not** wipe live zone ownership or capture progress (that lives in `POIState.json`, which is left untouched). See [[Editing Configs]].
+   > **Important limit of the hot-reload:** the "POI" category reloads `dme_warzones.json`, `Warzone.json` and the *legacy* `POIs` list — it does **not** re-read the `Objectives` list. Nothing calls `DMEW_ObjectiveConfig.Reload()`, and the objective objects are spawned (with their synced hold durations) once at server start. **Every change to `Objectives` — positions, object classes, durations, cooldown — needs a server restart.**
 5. **Never edit `POIState.json` to change durations or positions.** That file only stores *who currently owns each zone*. All settings live in `POIs.json`.
 
 ---
@@ -82,11 +83,13 @@ Every objective in the `Objectives` list has the following fields. Defaults are 
 | Field | What it does | Type | Default | Allowed / range | Example |
 |-------|--------------|------|---------|-----------------|---------|
 | `ObjectiveName` | The unique name/key of this zone. Shown in logs and used to track ownership. **Must not be empty.** | Text | `""` | Any short unique name; convention is `Zone1`, `Zone2`, … | `"Zone1"` |
-| `TriangulationDurationSeconds` | How many seconds a player must hold each of the **three antennas** to activate it (base value, before scaling). | Integer | `15` | Must be **1 or higher** | `15` |
-| `MainActivationDurationSeconds` | How many seconds a player must hold the **main radio** to finish the capture (base value, before scaling). | Integer | `25` | Must be **1 or higher** | `25` |
-| `Cooldown` | After a faction captures this zone, how many seconds before **that same faction** may capture it again. The *other* faction can attack immediately. | Integer (seconds) | `900` | **0 or higher** (`900` = 15 minutes) | `900` |
+| `TriangulationDurationSeconds` | How many seconds a player must hold each of the **three antennas** to activate it. | Integer | `15` | Must be **1 or higher** | `15` |
+| `MainActivationDurationSeconds` | How many seconds a player must hold the **main radio** to finish the capture. | Integer | `25` | Must be **1 or higher** | `25` |
+| `Cooldown` | Nominally: after a faction captures this zone, how many seconds before **that same faction** may capture it again. **In practice this value changes nothing** — see the note below. | Integer (seconds) | `900` | **0 or higher** (`900` = 15 minutes) | `900` |
 
-> **Duration scaling tip:** the two duration values are the *base* times. The game automatically makes them **longer** for a faction that already owns many zones (to slow a dominant side down), and clamps the result to a safe internal maximum. So the real hold time can be higher than what you type here — see [[Zone Capture]]. If you want faster captures overall, lower these base numbers; if you want longer, tense fights, raise them.
+> **These two durations are the real hold times.** The manager also contains a scaling formula that would stretch them for a faction that already owns many zones, but nothing calls it — every faction holds for exactly the number of seconds you type here. See [[Zone Capture]]. If you want faster captures, lower the numbers; for longer, tense fights, raise them. Changes need a **server restart** (the value is synced to clients when the objects spawn).
+
+> **About `Cooldown`:** the owning faction can never re-take a zone it already holds (that is blocked outright, independent of any timer), and the check behind `Cooldown` only ever looks at the owning faction. The cooldown that actually gates a zone after a capture is a **hard-coded global 1200s (20 min)** that blocks *every* faction — including the power switch. Raising or lowering `Cooldown` has no visible effect.
 
 ### Power switch (activated first)
 
@@ -105,7 +108,7 @@ These three blocks are identical in structure. They must be captured **in order*
 | Field (repeat for 1, 2, 3) | What it does | Type | Default | Example |
 |-----------------------------|--------------|------|---------|---------|
 | `Triangulation1` / `Triangulation2` / `Triangulation3` | Position of that antenna. | Text `"x, y, z"` | `"0, 0, 0"` | `"4800, 340, 9630"` |
-| `Triangulation1Object` (etc.) | The object (class name) spawned as that antenna. | Text (class name) | `"Land_Radio_PanelPAS"` | `"psyerns_radio_antenna"` |
+| `Triangulation1Object` (etc.) | The object (class name) spawned as that antenna. Only the classes listed further below carry the action — the default is **not** one of them. | Text (class name) | `"Land_Radio_PanelPAS"` (unusable, see below) | `"psyerns_radio_antenna"` |
 | `Triangulation1Rotation` (etc.) | Facing direction (first number = yaw, in degrees). | Text `"x, y, z"` | `"0, 0, 0"` | `"90, 0, 0"` |
 
 ### The main objective (final capture point)
@@ -113,7 +116,7 @@ These three blocks are identical in structure. They must be captured **in order*
 | Field | What it does | Type | Default | Example |
 |-------|--------------|------|---------|---------|
 | `MainObjective` | Position of the main radio station — capturing this flips the zone's owner. | Text `"x, y, z"` | `"0, 0, 0"` | `"4815, 340, 9645"` |
-| `MainObjectiveObject` | The object (class name) spawned as the main objective. | Text (class name) | `"Land_Radio_PanelPAS"` | `"Land_Radio_PanelPAS"` |
+| `MainObjectiveObject` | The object (class name) spawned as the main objective. Only the classes listed further below carry the action — the default is **not** one of them. | Text (class name) | `"Land_Radio_PanelPAS"` (unusable, see below) | `"Psyerns_RadioStation"` |
 | `MainObjectiveRotation` | Facing direction (first number = yaw, in degrees). | Text `"x, y, z"` | `"0, 0, 0"` | `"0, 0, 0"` |
 
 ### Optional: helicopter landing and AI
@@ -128,19 +131,24 @@ These control reinforcement helicopters and the AI that guard/retake the zone. A
 | `ContaminatedArea` | If `1`, AI dropped here spawn with **NBC / gas-protection** gear (for toxic zones). | Integer | `0` | `1` = NBC loadout, `0` = normal |
 
 **Practical tips:**
-- *"I want a longer grace period before a faction can retake its own zone"* → raise `Cooldown` (e.g. `1800` for 30 minutes).
+- *"I want a longer grace period before a zone can be taken again"* → not configurable: the 1200s global zone cooldown is hard-coded (`Cooldown` in this file has no effect, see above).
 - *"I want AI to defend from a specific spot"* → set `PatrolCenter` to that position.
 - *"This objective is in a gas/toxic area"* → set `"ContaminatedArea": 1`.
 - *"I don't use reinforcement helis"* → leave `HelicopterLandingEnabled` at `false`.
 
 ### What object (class name) should I use?
 
-`...Object` fields take a DayZ object **class name**. The shipped defaults are:
-- `Land_Radio_PanelPAS` — a vanilla radio panel (used for antennas and the main objective by default).
-- `psyerns_radio_antenna` — a taller antenna model (used in the rotation example).
-- `psyerns_electronical_control_panel` — the power-switch panel.
+`...Object` fields take a DayZ object **class name**, but **you cannot use an arbitrary class here.** The capture actions are attached to a fixed list of entity classes (in each class's `SetActions()`); an object of any other class spawns fine but offers **no interaction at all**, which silently breaks that node.
 
-You can use any valid object class name your server has loaded. If you are unsure, keep the defaults — they always work. Getting the loot **crates** that appear when a zone is captured is a separate file; see [[Config Loot and Crates]].
+| Node | Class names that carry the action |
+|------|-----------------------------------|
+| `PowerSwitchObject` | `psyerns_electronical_control_panel` |
+| `Triangulation1/2/3Object` | `psyerns_radio_antenna`, `Psyerns_MobileRadio`, `Psyerns_MilitaryLaptop` |
+| `MainObjectiveObject` | `Psyerns_RadioStation`, `Psyerns_MobileRadio`, `Psyerns_MilitaryLaptop` |
+
+> ⚠️ **The built-in default `Land_Radio_PanelPAS` is not usable.** The config class still falls back to that vanilla panel for the antennas and the main objective when a field is missing, and the action's own type check still lists it — but no mod attaches a DME action to `Land_Radio_PanelPAS`, so a node spawned with it cannot be activated. Use `psyerns_radio_antenna` for the antennas and `Psyerns_RadioStation` for the main objective (this is what the live server does).
+
+Getting the loot **crates** that appear when a zone is captured is a separate file; see [[Config Loot and Crates]].
 
 ### Advanced note: the legacy "capture point" schema (`POIs` list)
 
@@ -163,28 +171,28 @@ The legacy `POIs` list is **not dead code**: `DMEW_CrateService` (timed loot-cra
     "Objectives": [
         {
             "ObjectiveName": "Zone1",                   // unique zone name
-            "TriangulationDurationSeconds": 15,         // hold each antenna 15s (base)
-            "MainActivationDurationSeconds": 25,        // hold main radio 25s (base)
-            "Cooldown": 900,                            // owner can't retake for 900s (15 min)
+            "TriangulationDurationSeconds": 15,         // hold each antenna 15s
+            "MainActivationDurationSeconds": 25,        // hold main radio 25s
+            "Cooldown": 900,                            // kept for schema completeness - no effect
 
             "PowerSwitch": "4817.56, 339.16, 9635.17",  // power switch position (x, y, z)
             "PowerSwitchObject": "psyerns_electronical_control_panel",
             "PowerSwitchRotation": "0, 0, 0",           // facing (first number = yaw)
 
             "Triangulation1": "4800, 340, 9630",        // antenna 1 position
-            "Triangulation1Object": "Land_Radio_PanelPAS",
+            "Triangulation1Object": "psyerns_radio_antenna",
             "Triangulation1Rotation": "0, 0, 0",
 
             "Triangulation2": "4810, 340, 9640",        // antenna 2 position
-            "Triangulation2Object": "Land_Radio_PanelPAS",
+            "Triangulation2Object": "psyerns_radio_antenna",
             "Triangulation2Rotation": "0, 0, 0",
 
             "Triangulation3": "4820, 340, 9650",        // antenna 3 position
-            "Triangulation3Object": "Land_Radio_PanelPAS",
+            "Triangulation3Object": "psyerns_radio_antenna",
             "Triangulation3Rotation": "0, 0, 0",
 
             "MainObjective": "4815, 340, 9645",         // main radio (final capture point)
-            "MainObjectiveObject": "Land_Radio_PanelPAS",
+            "MainObjectiveObject": "Psyerns_RadioStation",
             "MainObjectiveRotation": "0, 0, 0",
 
             "HelicopterLandingEnabled": false,          // no reinforcement heli here
@@ -203,19 +211,19 @@ The legacy `POIs` list is **not dead code**: `DMEW_CrateService` (timed loot-cra
             "PowerSwitchRotation": "0, 0, 0",
 
             "Triangulation1": "4500, 340, 10200",
-            "Triangulation1Object": "Land_Radio_PanelPAS",
+            "Triangulation1Object": "psyerns_radio_antenna",
             "Triangulation1Rotation": "0, 0, 0",
 
             "Triangulation2": "4520, 340, 10220",
-            "Triangulation2Object": "Land_Radio_PanelPAS",
+            "Triangulation2Object": "psyerns_radio_antenna",
             "Triangulation2Rotation": "0, 0, 0",
 
             "Triangulation3": "4540, 340, 10240",
-            "Triangulation3Object": "Land_Radio_PanelPAS",
+            "Triangulation3Object": "psyerns_radio_antenna",
             "Triangulation3Rotation": "0, 0, 0",
 
             "MainObjective": "4530, 340, 10230",
-            "MainObjectiveObject": "Land_Radio_PanelPAS",
+            "MainObjectiveObject": "Psyerns_RadioStation",
             "MainObjectiveRotation": "0, 0, 0",
 
             "HelicopterLandingEnabled": true,           // this zone gets a reinforcement heli
@@ -239,9 +247,9 @@ Each **zone** has a **behavior** (`WAR` = PvP allowed, or `PVE` = safe) and a **
 
 ### How PvP behavior works (short version)
 
-- **`WAR` zone** → PvP is allowed here, but only between **opposing factions** (or bandits) when **both** players are inside a `WAR` zone. Same-faction friendly fire is still blocked.
+- **`WAR` zone** → PvP is allowed here, but only between **opposing factions** (or bandit vs bandit) when **both** players are inside a `WAR` zone. Same-faction friendly fire is still blocked.
 - **`PVE` zone** → a safe zone; player-vs-player damage is blocked.
-- **Anywhere else** (no zone) → also no faction PvP, but there is a short **grace timer** after you *leave* a `WAR` zone during which PvP stays active (see `PvPExitCountdown`).
+- **Anywhere else** (no zone) → no PvP either. The damage check re-tests both players' **live positions** on every hit, so damage stops the moment one of them steps out of the `WAR` zone. `PvPExitCountdown` keeps the *PvP state flag* (and the WAR icon in the HUD) alive a little longer, but it does not extend the damage permission.
 - **NEUTRAL** players never take part in PvP anywhere.
 
 The full rules (factions, bandits, neutral) are in [[Faction System]]; the capture side is in [[Zone Capture]].
@@ -257,9 +265,9 @@ The full rules (factions, bandits, neutral) are in [[Faction System]]; the captu
 
 | Setting | What it does | Type | Default | Example |
 |---------|--------------|------|---------|---------|
-| `PvPExitCountdown` | After a player **leaves** a `WAR` zone, how many seconds PvP stays "hot" for them (so they cannot instantly escape a fight by stepping out). Entering a `PVE` zone cancels this immediately. | Number (seconds) | `60.0` | `60.0` |
+| `PvPExitCountdown` | After a player **leaves** a `WAR` zone, how many seconds their **PvP state** stays active — this is the flag that drives the WAR icon in the HUD and the client-side rules. Entering a `PVE` zone cancels it immediately. It does **not** keep the player shootable: the damage gate re-checks live positions on every hit. | Number (seconds) | `60.0` | `60.0` |
 
-**Tip:** *"I want players to be able to disengage faster"* → lower `PvPExitCountdown` (e.g. `15.0`). *"I want no lingering PvP after leaving"* → set it to `0`.
+**Tip:** *"I want the WAR icon to disappear immediately when leaving"* → set `PvPExitCountdown` to `0`; a smaller value (e.g. `15.0`) shortens the lingering indicator.
 
 ## Fields inside each zone
 
@@ -295,7 +303,7 @@ The full rules (factions, bandits, neutral) are in [[Faction System]]; the captu
 ```jsonc
 {
     "Settings": {
-        "PvPExitCountdown": 60.0     // PvP stays hot 60s after leaving a WAR zone
+        "PvPExitCountdown": 60.0     // WAR state/icon lingers 60s after leaving a WAR zone
     },
     "zones": [
         {
@@ -343,7 +351,9 @@ The full rules (factions, bandits, neutral) are in [[Faction System]]; the captu
 
 **Path:** `$profile:DeadmansEcho/War/Warzone.json`
 
-This is an **older** zone file kept for backward compatibility. The live server enforces PvP from `dme_warzones.json` (above), **not** from this file. Only use `Warzone.json` if you have a specific reason to; for new setups, use `dme_warzones.json`. Its fields:
+This is an **older** zone file kept for backward compatibility. The live server enforces PvP from `dme_warzones.json` (above), **not** from this file.
+
+In the current build **nothing reads its values at all**: the loader is only invoked by the "POI" hot-reload (which also auto-creates the file with the example zones below if it is missing), and no gameplay system asks it for zones, `CheckIntervalSeconds` or `NotifyOnEnterExit`. It is documented here only so you recognise the file if you find it in your profile folder. For new setups use `dme_warzones.json`. Its fields:
 
 ### Top-level
 
@@ -409,7 +419,7 @@ This is an **older** zone file kept for backward compatibility. The live server 
 | Symptom | Likely cause |
 |---------|--------------|
 | The whole file "does nothing" / reverts | Invalid JSON (missing comma, bracket, or a leftover `//` comment). Restore your backup and re-edit carefully. See [[Editing Configs]]. |
-| PvP still blocked inside your war zone | In `dme_warzones.json` you used `"WARZONE"` instead of `"WAR"`, or the players are the same (non-bandit) faction, or `PvPExitCountdown`/positions are wrong. |
+| PvP still blocked inside your war zone | In `dme_warzones.json` the zone `type` is neither `"WAR"` nor `"WARZONE"` (anything else = no rule), the two players are the same (non-bandit) faction, one of them is NEUTRAL, or one of them is not actually inside the polygon/circle. |
 | Objects float or sink into the ground | The **Y** (height) value is wrong for that spot — set it to the real ground height. |
 | A safe zone doesn't override the war zone where they overlap | Give the PVE zone a **higher `priority`** number. |
 | Changes didn't take effect | You didn't restart or hot-reload. See [[Editing Configs]]. |

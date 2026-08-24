@@ -12,7 +12,7 @@ The screen is a sequence of up to **8 pages**, each individually toggleable. The
 |---|------|---------|
 | 1 | **Rules** | Server rules (Markdown), acceptance required |
 | 2 | **Name** | First/last name, duplicate check, 3–16 char validation |
-| 3 | **Face** | Character selection (27 configurable faces), conditional visibility |
+| 3 | **Face** | Character selection (31 faces in the shipped `Faces.xml`, freely configurable), conditional visibility |
 | 4 | **Faction** | EAST / WEST / NEUTRAL choice — DME_War integration |
 | 5 | **Loadout** | Gear selection: single-pick or points-based |
 | 6 | **Map** | Spawn-point pick on the map with markers |
@@ -89,7 +89,7 @@ These plug into the DME_War APIs: `DMEW_FactionModule` (cooldown/time), `DMEW_St
 
 ### Condition system
 
-The 23-type condition system (Terje-compatible plus the DME extensions above) controls visibility and availability of loadouts, respawns and face options. It covers arithmetic (`Set`, `Sum`, `Subtract`, `Multiply`, `Divide`), comparison (`Equal`, `LessThen`, `GreaterOrEqual`, …), logic (`All`, `Any`, `One`, `Fail`) and specialized checks (`Timeout`, `SpecificPlayers`, `SkillLevel`, `SkillPerk`, `CustomCondition`). Variables carry a prefix that sets their persistence: `&` profile (survives death + restart), `%` session (lost on death), `$` computed system alias.
+The 22-type condition system (Terje-compatible plus the two DME extensions above) controls visibility and availability of loadouts, respawns and face options. It covers arithmetic (`Set`, `Sum`, `Subtract`, `Multiply`, `Divide`), comparison (`Equal`, `LessThen`, `GreaterOrEqual`, …), logic (`All`, `Any`, `One`, `Fail`) and specialized checks (`Timeout`, `SpecificPlayers`, `SkillLevel`, `SkillPerk`, `CustomCondition`). Variables carry a prefix that sets their persistence: `&` profile (survives death + restart), `%` session (lost on death), `$` computed system alias.
 
 Loadouts, respawns and faces are authored in Template XMLs (`Loadouts.xml`, `Respawns_<map>.xml`, `Faces.xml`, `General.xml`). Loadout items support attributes like `classname`, `quantity`, `health`, `position` (`@Attachment:Slot`, `@InHands`, `@Cargo`), `ammoType`/`ammoCount` and `cost`, and `Selector` blocks (`RANDOM`, `SINGLE`, `MULTIPLE`) for choice or points spending.
 
@@ -111,7 +111,7 @@ Optional (`#ifdef A6_SecureContainers`): while the startscreen is open, `Retriev
 | Middle page | `skills` | `faction` |
 | Name page opens when | first **and** last name empty | **first name** empty (single-name logic) |
 | Background | Vanilla loading-screen fallback | Own `ResolveBackgroundImage()` with `RANDOM` over `DME_Startscreen/data/*.edds` |
-| Client menu open | opens each `OnUpdate` when none open | guard flag + wait timer + 60 s timeout, plus input/cursor restore |
+| Client menu open | opens each `OnUpdate` when none open | guard flag + wait timer + 3 s timeout that **reopens** the screen instead of closing it, plus input/cursor restore |
 | Persistence | Terje profiles / stats | `PsyernsPlayerProfile`, explicit StartScreen-progress flag + save |
 
 Practical debugging consequence: compare **flow logic** against `TerjeStartScreen` first, **widget/command behaviour** against `TerjeCore`, but check **reconnect, profiles, faction, input-freeze and backgrounds** directly in `DME_Startscreen` — those areas are now self-contained.

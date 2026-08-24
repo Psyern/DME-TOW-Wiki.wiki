@@ -14,7 +14,7 @@ Each zone (objective) exposes five interaction nodes. They must be completed in 
 | 4 | **Triangulation 3** (antenna) | 15s* | Requires Triangulation 2. |
 | 5 | **Main Objective** (radio station) | 25s* | Available only after all 3 triangulations by the **same** faction. Captures the zone. |
 
-\* Triangulation and main-objective durations are configurable per zone in `POIs.json` (defaults 15s / 25s) and are scaled by zones owned — see below.
+\* Triangulation and main-objective durations are configurable per zone in `POIs.json` (defaults 15s / 25s). The power-switch hold is **not** configurable — it is hard-coded to 5s. See [[Config Zones and Objectives]].
 
 **Sequence rules:**
 - Power must be on before any triangulation is offered.
@@ -24,38 +24,40 @@ Each zone (objective) exposes five interaction nodes. They must be completed in 
 
 On a successful main-objective capture the zone flips ownership and triggers announcements, sounds, AI reinforcements ([[HeliBackup]]), and a Discord webhook. NEUTRAL players cannot interact with any node. A **BANDIT** capture is a sabotage — the zone resets to NEUTRAL instead (see [[Faction System]]).
 
+**Rewards:** each completed triangulation step gives the acting player **±10** personal alignment; the final capture gives **+20** shared faction points to the capturing faction and **±20** personal alignment to the capturing player (EAST positive, WEST negative). A BANDIT sabotage awards nothing.
+
 ## CAS-Style Validation
 
 Because several players can work a site at once, every step re-checks its preconditions at the moment it *finishes*, not just when it starts (compare-and-swap style):
 
 - Each triangulation re-confirms it is still the next required step for the acting faction; a duplicate or out-of-order finish is rejected (*"This station was already activated"*).
-- An in-progress lock (`InProgressStep`) with a safety timeout guards a step while it is being activated.
 - The main objective re-validates power, triangulation completeness, faction match, ownership, and cooldowns before flipping ownership.
 
 This prevents race conditions from double-activation or two factions finishing simultaneously.
 
-## Duration Scaling
+The progress object also carries an in-progress lock (`InProgressStep` / `InProgressUntil`, 30s safety timeout), but it is only ever **released** (`UnlockStep`) — `LockStep()` / `IsStepLocked()` have no callers, so a step is never actually locked while it is being held. Concurrency therefore rests entirely on the finish-time re-validation above.
 
-Activation times grow with the number of zones the capturing faction already owns, to slow down a dominant faction:
+## Duration Scaling (present in code, currently inactive)
 
-- Factor: `pow(1.35, zonesOwned - 1)`.
-- `zonesOwned` counts the faction's zones in `POIState.json` (Zone1–Zone5), clamped to a minimum of 1.
-- Applied to **both** triangulation and main-objective durations (each clamped to a safe maximum).
+`DMEW_ObjectiveManager` contains a scaling API that would grow activation times with the number of zones the capturing faction already owns (`pow(1.35, zonesOwned - 1)`, clamped to a minimum of 1 zone and to safe maxima of 600s / 1800s).
+
+**It is not wired up.** `GetTriangulationDurationScaled()`, `GetMainObjectiveDurationScaled()` and `ScaleDurationSeconds()` have no callers anywhere in the mod — the hold time a player actually gets is the plain per-zone value from `POIs.json`, identical for every faction no matter how many zones it holds.
 
 ## NetSync Duration Sync
 
 Action durations are authored server-side and pushed to clients via `RegisterNetSyncVariableFloat` on each objective entity:
 
-- The `DMEW_ObjectiveManager` sets each node's duration (`DMEW_SetActionDuration`) at spawn time.
-- Client and server therefore always run the **identical** hold time — this fixes the older freeze-after-progress-bar bug caused by a client/server duration mismatch.
+- The `DMEW_ObjectiveManager` sets each node's duration (`DMEW_SetActionDuration`) at spawn time — 5s for the power switch, `TriangulationDurationSeconds` for the three antennas, `MainActivationDurationSeconds` for the main objective.
+- The action reads that synced value when it builds its progress component (`CAContinuousTime`), so client and server always run the **identical** hold time — this fixes the older freeze-after-progress-bar bug caused by a client/server duration mismatch.
+- Because the value is written once at spawn, editing the durations in `POIs.json` needs a **server restart** to take effect.
 
-## Same-Faction Cooldown
+## Capture Cooldowns
 
-After a capture, the **owning** faction cannot immediately re-capture the same zone:
+Two independent cooldowns guard a zone after a capture:
 
-- The cooldown is keyed to the objective's `Cooldown` value (from `POIs.json`) and only blocks the faction that currently owns the zone; the opposing faction may attack at any time.
-- A separate global post-capture cooldown also applies to the zone before any faction can start again.
-- Ownership timestamps (`LastCapturedAt`, `LastChangeAt`) backing these checks are stored per zone.
+- **Global zone cooldown — 1200s (20 min), hard-coded.** After any successful capture, *no* faction may start again on that zone: the power switch is hidden (with a throttled "Zonen cooldown aktiv" chat notice) and the main objective is rejected until the 20 minutes are up.
+- **Per-objective `Cooldown` (from `POIs.json`, default 900s).** This check only ever applies to the faction that **currently owns** the zone. That faction is already blocked from re-capturing its own zone outright ("Gebiet ist bereits von deiner Fraktion gehalten"), so in practice the `Cooldown` value has no observable effect on top of the global cooldown.
+- Ownership timestamps (`LastCapturedAt`, `LastChangeAt`) backing these checks are stored per zone in `POIState.json`. `GetZoneCaptureCooldownRemaining` also repairs millisecond or future timestamps found in hand-edited state files.
 
 ## Persistence
 
@@ -66,4 +68,4 @@ After a capture, the **owning** faction cannot immediately re-capture the same z
 
 `LastChangeAt` also drives the auto-neutral revert (a zone untouched for 7200s returns to NEUTRAL) documented in [[Faction System]].
 
-**Related:** [[Faction System]], [[HeliBackup]], [[Config Reference]]
+**Related:** [[Faction System]], [[HeliBackup]], [[Config Zones and Objectives]], [[Config Reference]]

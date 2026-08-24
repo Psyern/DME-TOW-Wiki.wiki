@@ -28,7 +28,7 @@ The suite started as a single warzone mod and grew into a family of interlocking
 | **DME_Startscreen** | Faction selection + spawn/loadout screen | [[Startscreen]] |
 | **DME_Custom_Sets** | Gear/armor set bonuses — the "Boon & Bane" modifier system | [[Custom Sets]] |
 | **DME_Anomaly** | Environmental anomalies: ElectroBall & ToxicWaste | [[Anomalies]] |
-| **DME_Virtual_Storage** | Virtual item storage (+ A6 & Psyern shelf variants) | [[Virtual Storage]] |
+| **DME_Virtual_Storage** | Virtual item storage (+ optional A6 & Psyern furniture compatibility PBOs) | [[Virtual Storage]] |
 | **DME_Map-Link** | Fast travel / server transfer with ticket economy — plus 3 optional compatibility PBOs in `DME_Map-Link_com` (DayZ Dog, Expansion Heli Terminal, Terje) | [[Map-Link]] |
 
 ### Standalone server mods (own repos, deployed alongside)
@@ -41,7 +41,7 @@ The suite started as a single warzone mod and grew into a family of interlocking
 | **DME_Teleport_Overhaul** | F2 teleport menu, world teleports, preload, prohibited zones | [[Teleport Overhaul]] |
 | **DME-VoteSystemV2 / PsyernsRadioShowV2 / Psyerns_Framework** | Vote rewards, radio stations, server framework | [[Companion Mods]] |
 
-*(DME_Weapons and StartScreenV2 are placeholders / work-in-progress and are not documented yet. `duration_help/` is a reference dump of the third-party "MerkZone KOTH" mod by Touchofdeath — not part of the DME mod family.)*
+*(DME_Weapons and StartScreenV2 are empty placeholder folders / work-in-progress. `DME_Currency` (cigarette currency items) and `DME_Zombies` (Diver and Psycho infected) are pure asset PBOs with no page yet; `DME_Collection` — the boss figures and altar — is covered by [[Boss Figures]]. `duration_help/` is a reference dump of the third-party "MerkZone KOTH" mod by Touchofdeath — not part of the DME mod family.)*
 
 ---
 
@@ -52,7 +52,7 @@ DME_War is the largest mod and splits into several subsystems:
 - **[[Faction System]]** — EAST vs WEST vs BANDIT, alignment, ranks, faction points, PvP rules
 - **[[Zone Capture]]** — the multi-step objective flow (Power → Triangulation → Main Objective)
 - **[[Boss System]]** — timed & on-demand boss missions, guards, loot, the progression tree
-- **[[Boss Call and Spawn]]** — how the on-demand Boss Call and spawn radius work
+- **[[Boss Call and Spawn]]** — on-demand summoning: the world summoning beacon (hold action, warning countdown, approach march) and the Boss-Tree menu fallback
 - **[[Boss Figures]]** — the collectible figures and which boss each one belongs to
 - **[[HeliBackup]]** — helicopter reinforcement system
 - **[[AI Backup]]** — PersonalRadio AI reinforcement requests
@@ -65,6 +65,7 @@ DME_War is the largest mod and splits into several subsystems:
 
 - **[[Getting Started]]** — installation, dependencies, first boot
 - **[[Server Setup]]** — persistent files, mod load order, signatures
+- **[[Editing Configs]]** — how to edit the JSON configs safely
 - **[[Config Reference]]** — every JSON config, field by field
 - **[[Performance and Scaling]]** — high-population tuning
 - **[[Troubleshooting]]** — common issues and fixes

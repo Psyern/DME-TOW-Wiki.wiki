@@ -11,13 +11,13 @@ Configured per spawn point via `ProtectionTime` (seconds) — see [[MapLink Conf
 While active:
 
 - **God mode** (`SetAllowDamage(false)`) on the server.
-- **Weapon raise and melee are locked** (input overrides + melee fight logic returns early), and restrained players cannot be un-pinned — a protected player can neither deal nor take damage.
+- **Weapon raise and melee are locked** (`OverrideRaise` / `OverrideMeleeEvade` plus `DayZPlayerMeleeFightLogic_LightHeavy.HandleFightLogic` returning early), and `ActionUnpin` is blocked so a protected player cannot pull a grenade pin — they can neither deal nor take damage.
 - The client shows the **UnderProtectionInfo** countdown overlay (synced via `MAPLINK_UNDERPROTECTION`).
 - The state is netsynced (`m_MapLink_UnderProtection`), so other mods can query `IsUnderMapLinkProtection()`.
 
 Protection ends when the timer expires — or immediately if the player **suicides** (damage is re-enabled so the suicide works; prevents protection abuse).
 
-**Interplay with admin tools:** when protection expires, god mode is only switched off if no other system claims it. Checked at runtime (compile-gated per mod): VPPAdminTools godmode, ZomBerry godmode, Dr. Jones Trader safezone, TraderPlus safezone. Inside those, MapLink leaves `AllowDamage` untouched.
+**Interplay with admin tools:** when protection expires, the overlay, the netsynced flag and the weapon/melee locks always clear — but `SetAllowDamage(true)` is only issued if no other system claims god mode. Checked at runtime in `RemoveProtectionSafe()` (compile-gated per mod): VPPAdminTools godmode, ZomBerry godmode, Dr. Jones Trader safezone, TraderPlus safezone. Inside those, MapLink leaves `AllowDamage` untouched.
 
 **Base-raid guard:** while a player is mid-transfer, the kit-disassembly actions (Shelter/Fence/Watchtower/TerritoryFlag kits) are blocked for them — no dismantling in the death-window between redirect and body cleanup.
 

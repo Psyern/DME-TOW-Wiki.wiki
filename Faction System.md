@@ -30,22 +30,28 @@ Rank is derived from faction points (absolute alignment). See `DMEW_Ranks.c`.
 | Rank | Index | Min Points |
 |------|------:|-----------:|
 | Neutral | 0 | 0 |
-| Recruit | 1 | 751 |
-| Private | 2 | 2000 |
-| Corporal | 3 | 4000 |
+| Neuling | 1 | 751 |
+| Rekrut | 2 | 2000 |
+| Gefreiter | 3 | 4000 |
 | Veteran | 4 | 6000 |
-| Officer | 5 | 8000 |
+| Offizier | 5 | 8000 |
 | General | 6 | 10000 |
 
-Players with ≤ 750 points remain **Neutral**. Faction career begins at 751.
+The rank labels ship in **German** — those are the exact strings the game renders in name tags, HUD and Faction Book (`DMEW_Ranks.GetRankName`, `DMEW_RankColors.GetRankNameByPoints`). There is no English translation layer.
+
+Players with ≤ 750 points remain **Neutral**. Faction career begins at 751. A player whose faction is NEUTRAL always shows the hard-coded rank line `NEUTRAL • Neuling`, regardless of points.
 
 ## Faction Points & Zone Tick
 
 Shared faction points accumulate in `faction_points.json` (clamped to 250000). A server-side tick runs every **360 seconds**:
 
 - **+5 points** per held zone for the owning faction.
-- **Dominance penalty:** if one faction holds all 5 zones, the opposing faction loses **20 points**.
+- **Dominance penalty:** if one faction holds **every** configured zone, the opposing faction loses **20 points**. (The check counts all objectives in `POIs.json`, not a fixed number of five.)
 - **Auto-neutral:** a zone with no ownership change for **7200s** reverts to NEUTRAL.
+
+> Two managers start on that same 360 s cadence, not one: `DMEW_ZoneTickManager` awards the
+> points above, and `DMEW_ZoneProgressionManager` runs alongside it (`MissionServer.c:85-86`).
+> Both are server-only and both are started once at mission init.
 
 ## BANDIT Faction (Outlaw)
 
@@ -66,12 +72,14 @@ Bandits operate outside the EAST/WEST conflict — highest risk, no team support
 
 ### Becoming a Bandit
 
-- **Voluntary:** join via the Faction Book (`DMEW_BookMenuTabFaction`) or the Startscreen faction page. The standard `FactionChangeCooldownUntil` applies.
+- **Voluntary:** join via the Faction Book (`DMEW_BookMenuTabFaction`) or the Startscreen faction page. The standard `FactionChangeCooldownUntil` applies (**7 days**, `DMEW_FactionModule.COOLDOWN_SECONDS`).
+  - **Kill gate:** a player who is currently **EAST or WEST** needs **10 player-kills** (`DMEW_PlayerState.PlayerKills`, any PvP kill — victim faction does not matter) before BANDIT can be chosen. NEUTRAL players are exempt and may switch to BANDIT freely.
+  - Via the **Faction Book** an EAST/WEST member must additionally **leave** their faction first — the join handler rejects a direct faction-to-faction switch ("Du musst zuerst deine aktuelle Fraktion verlassen!"). The **Startscreen** page applies the change directly once the kill gate and cooldown allow it.
 - **Auto-demotion:** after **10 team-kills** (killing players of your own EAST/WEST faction) the player is automatically converted to BANDIT. The counter persists in `DMEW_PlayerState.TeamKills`. Auto-demotion still arms the change cooldown, so the player cannot instantly switch back.
 
 **Counter reset:**
-- Switching to **EAST** or **WEST** resets `TeamKills` to 0.
-- Switching to **BANDIT** (manual) does **not** reset the counter.
+- Switching to **EAST** or **WEST** resets both `TeamKills` and `PlayerKills` to 0.
+- Switching to **BANDIT** (manual) does **not** reset the counters.
 
 ### AI Behaviour
 
@@ -82,7 +90,8 @@ Bandits operate outside the EAST/WEST conflict — highest risk, no team support
 ### Capture = Sabotage
 
 - Bandits **may** start and complete every capture action (Power Switch, Triangulation, Main Objective).
-- A successful bandit capture **resets the zone to NEUTRAL** (sabotage) — there is no BANDIT zone ownership, no faction-point reward, and no HeliBackup trigger.
+- Sabotage requires a **live EAST/WEST owner**: a zone that is already NEUTRAL cannot be sabotaged ("Diese Zone ist bereits NEUTRAL - keine Sabotage moeglich.").
+- A successful bandit capture **resets the zone to NEUTRAL** (sabotage) — there is no BANDIT zone ownership, no faction-point reward, no personal alignment reward (not even for the triangulation steps), and no HeliBackup trigger.
 - The Discord webhook reports a **sabotage** event instead of a capture. See [[Zone Capture]].
 
 ### UI
@@ -98,7 +107,10 @@ Bandits operate outside the EAST/WEST conflict — highest risk, no team support
 | `PlayerName` | string | Last known player name. |
 | `Faction` | string | `EAST`, `WEST`, `BANDIT`, or `NEUTRAL`. |
 | `Alignment` | int | Mirrored points: positive = EAST, negative = WEST, 0 = NEUTRAL/BANDIT. Range `[-10000, +10000]`. |
-| `FactionChangeCooldownUntil` | int | Unix timestamp until the next faction change is allowed. |
+| `FactionChangeCooldownUntil` | int | Unix timestamp until the next faction change is allowed (armed with **7 days** on every change). |
 | `TeamKills` | int | Same-faction kill counter. Auto-demotes to BANDIT at 10. Reset to 0 when switching to EAST/WEST; preserved when switching to BANDIT. |
+| `PlayerKills` | int | All-PvP kill counter, incremented while the killer is EAST or WEST. Gate for the voluntary BANDIT switch (needs 10). Reset to 0 when switching to EAST/WEST. |
+| `BossKills` | int | Incremented when this player is **killed by** a boss squad (same event that fires the boss-kill Discord message). |
+| `Rep`, `Level`, `LastFactionChange` | int / int / string | Legacy fields kept for backwards compatibility; `LastFactionChange` holds the date-time string of the last faction change. |
 
 **Related:** [[Zone Capture]], [[Vehicle Hijack Gate]], [[AI Backup]], [[Nametags and HUD]]

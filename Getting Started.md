@@ -30,7 +30,8 @@ DME-WAR is config-driven and self-provisioning — you do not need to hand-autho
 
 - All state and config files are created as JSON under `$profile:DeadmansEcho/War/`.
 - `Boss/boss_config.json` is auto-created with a starter template if missing. All fields are validated/normalized on load; missing fields are filled with defaults and the file is resaved.
-- `Boss/DMEBossRewards.json` is auto-created with all 16 boss classes and empty item lists (fill these later to populate the 3D loot previews in the Boss Tree menu).
+- `Boss/LootRewards.json` is auto-created as an empty schema-Version-2 template (`Rewards[]`). Add one entry per boss class to define its loot — the same entries drive both the reward crate and the 3D loot preview in the Boss Tree menu. An older `Boss/DMEBossRewards.json` is migrated into it automatically and then removed.
+- `Boss/BossSpawnLocation.json` is auto-created with 11 altar entries, but **all positions are `0 0 0`** — the altars stay unusable until you enter real coordinates.
 - Zone ownership, shared faction points, and per-player state initialize empty and populate as players connect and play.
 
 Recommended flow: start the server once, stop it, then tune the generated files. The full file inventory and directory layout is documented in [[Server Setup]], and every JSON config is indexed with its owning system in [[Config Reference]].

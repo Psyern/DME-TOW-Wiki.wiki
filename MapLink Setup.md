@@ -9,7 +9,7 @@ How to get MapLink running on a hive of DayZ servers. MapLink is **not standalon
 | Component | Why |
 |-----------|-----|
 | **Psyerns_Framework** (mod) | `requiredAddons[] = {"Psyerns_Framework"}` — provides the REST API client (`DME_Api`), player database and currency system (`DME_Api_Currency`). Must load **before** MapLink. |
-| **DME_Api backend** | The API service all servers talk to (`DME_Api_WebService`). Player data and the shared MapLink config live there — without a reachable API, transfers silently degrade to fresh spawns. |
+| **DME_Api backend** | The external "DME_Api WebService" all servers talk to over REST (`ServerURL` in `DME_Api.json`). Player data and the shared MapLink config live there — without a reachable API, transfers silently degrade to fresh spawns. |
 | **MapLink** (this mod) | Server **and** client side (`-mod`), on **every** server of the hive. |
 
 Load order in the `-mod` parameter: `...;@Psyerns_Framework;@MapLink;...`
@@ -18,11 +18,12 @@ Load order in the `-mod` parameter: `...;@Psyerns_Framework;@MapLink;...`
 
 ## Server Identity — the one thing that must match
 
-Every server in the hive has a `ServerID` in its framework config at `$profile:DeadmansEcho\PsyernsFramework\DME_Api.json` (a legacy `$profile:UApi\UniversalApi.json` is migrated automatically on first start). MapLink references that ID in **three** places, and all of them must match exactly (case-sensitive):
+Every server in the hive has a `ServerID` in its framework config at `$profile:DeadmansEcho\PsyernsFramework\DME_Api.json` (a legacy `$profile:UApi\UniversalApi.json` is migrated automatically on first start). MapLink references that ID in **two** places that are actually evaluated, and both must match exactly (case-sensitive):
 
 1. `Servers[].Name` in the MapLink config
 2. `ArrivalPoints[].SpawnPoints[].ServerName`
-3. `DepaturePoints[].ServerName`
+
+`DepaturePoints[].ServerName` exists too and should be filled in for readability, but no code path reads it — departure points are matched by position (and `TerminalType`), not by server.
 
 A mismatch is the most common reason for "player was redirected to the wrong server", "no spawn point found" (`GetSpawnPointPos - Failed`) or an arrival point silently not listing.
 
@@ -44,7 +45,7 @@ See [[MapLink Configuration]] for every field.
 Two ways to give players a departure point:
 
 **A. Hive Terminal (dedicated object)**
-- Spawn/place the `Hive_Terminal` object (e.g. via your object spawner). It carries the scroll action *"Open Departure Terminal"*.
+- Spawn/place the `Hive_Terminal` object (e.g. via your object spawner). It is `scope = 1`, so it can be placed by an object spawner but does not show up in inventory/item pickers. It carries the scroll action *"Open Departure Terminal"* (`ActionMapLinkOpenOnTerminal`).
 - Add a `DepaturePoints` entry whose `Position` is within **20 m** (`MAX_DEPATUREPOINT_DISTANCE`) of the terminal.
 
 **B. Any world object as terminal**

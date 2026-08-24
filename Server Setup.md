@@ -28,7 +28,8 @@ DME-WAR keeps all runtime state and configuration as JSON files under `$profile:
 | File | Purpose |
 |------|---------|
 | `Crates.json` | POI crate spawn config (interval, despawn, loot mapping) |
-| `LootPresets.json` | Loot presets referenced by `Crates.json` and Boss rewards |
+| `LootPresets.json` | Loot presets referenced by `Crates.json` (POI crates only — boss loot uses `Boss/LootRewards.json`) |
+| `CrateState.json` | Runtime crate schedule / active-crate state |
 
 ### UI & Notifications
 
@@ -46,13 +47,15 @@ DME-WAR keeps all runtime state and configuration as JSON files under `$profile:
 |------|---------|
 | `Players/<steam64>.json` | Per-player persistence (alignment, faction, rank) |
 | `Boss/boss_config.json` | Boss mission definitions |
-| `Boss/LootRewards.json` | Boss reward-crate presets |
-| `Boss/DMEBossRewards.json` | Boss-Tree menu loot **preview** items (6 class names per boss; auto-created with all 16 boss classes and empty lists on first start — separate from the actual crate loot) |
+| `Boss/BossSpawnLocation.json` | Altar summon points — per `SpawnID`: `BossName`, `Altar` (class/position/orientation), `RequiredFigure`, `BossSpawnArea`. Auto-created as an 11-entry template with all positions at `0 0 0` |
+| `Boss/LootRewards.json` | Boss rewards, schema Version 2: `Rewards[]` per `BossClass` with `MinDrops`/`MaxDrops`/`AllowDuplicates`/`GuaranteedItems`/weighted `Items[]`. Single source for crate loot **and** the Boss-Tree menu preview |
 | `Boss/boss_cooldown.json` | Boss cooldown state |
+| `Boss/boss_live.json` | Live boss status sidecar for external tools |
 | `Boss/TreeProgress/<steam64>.json` | Per-player Boss-Tree kill progress |
+| `Boss/PlayerCallCooldowns/<steam64>.json` | Per-player boss-call cooldowns |
 | `ExpBridge/*.json` | Expansion market/quest integration configs |
 
-> All state files are JSON. Faction points can be rebuilt from `Players/*.json` if manually edited, and zone ownership carries `LastChange` timestamps that drive the auto-neutral and cooldown logic (see [[Zone Capture]]).
+> All state files are JSON. Faction points can be rebuilt from `Players/*.json` if manually edited, and zone ownership carries `LastCapturedAt` and `LastChangeAt` timestamps that drive the auto-neutral and cooldown logic (see [[Zone Capture]]).
 
 ## Secure Container Storage (separate path)
 
@@ -64,9 +67,10 @@ The standalone [[Secure Container]] sub-mod does **not** use the `War/` tree. It
 
 - **CF first.** Community Framework is a hard requirement (RPC compatibility) and must load before DME-WAR.
 - **Expansion before DME-WAR** *(recommendation).* If you run Expansion, load it ahead of DME-WAR so Expansion classes (AI, market, vehicles) are available. Note that DME_War's `config.cpp` does **not** list a `DayZExpansion` addon in `requiredAddons[]`, so Expansion load order is **not** engine-guaranteed — the HeliBackup `DMEW_HB_FakeHeli` references an Expansion vehicle model (`DayZExpansion\Vehicles\Air\Uh1h\Uh1h.p3d`) with no real vanilla fallback, so you must guarantee the order yourself.
-- **Recommended order** *(recommendation):* `CF` → `Expansion` (optional) → `DME_War` and its sub-mods.
+- **Recommended order** *(recommendation):* `CF` → `Expansion` (optional) → `DME_Collection` (optional, altar model) → `DME_War` and its sub-mods.
 - **Sub-mods are separate PBOs.** DME_Secure_Container, DME_Virtual_Storage, DME_Anomaly, DME_Nuke, DME_Custom_Sets, and DME_Startscreen ship as their own PBOs; load them alongside the main `DME_War` PBO. The Secure Container ships **two** PBOs (assets `A6_SecureContainers` + code `DME_Secure_Container`).
 - **Terje is optional and pack-time gated.** DME_Secure_Container's Military/Special container variants are guarded by `#ifdef TerjeRadiation`, which is evaluated at **PBO pack time**; `TerjeRadiation` is not listed in `requiredAddons[]`.
+- **`DME_Collection` before `DME_War`** *(recommendation, asset dependency).* The boss altars (`DMEW_BossAltar`, `DMEW_BossAltar_King`) use `dme_collection\models\altar.p3d`, the only altar model that carries the figure proxy. `DME_Collection` is deliberately **not** in `requiredAddons[]` so DME_War still loads without it — but then the altars have no model.
 - **Do not load the original `A6_SecureContainers` mod.** The Secure Container asset PBO replaces it (same `CfgPatches` class, same prefix). Loading both gives the player two secure container slots and a second, competing starter-container spawner — see [[Secure Container]].
 
 ### Ninjins PvP/PvE — V3 required

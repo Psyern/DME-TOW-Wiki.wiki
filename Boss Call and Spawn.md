@@ -2,23 +2,28 @@
 
 The **Boss Call** lets a player summon an unlocked boss on demand instead of waiting for the periodic rotation. It applies only to callable tree bosses — `TreeRow >= 2` or `IsFinalBoss == 1`. Row-1 bosses spawn periodically and are **not** callable. For the wider boss system (config schema, tree, loot), see [[Boss System]].
 
-There are two ways to summon, and which one applies is decided per boss by a single config field:
+There are three ways a boss can be summoned. The first two are decided per boss by a single config field; the third is a separate, config-gated system:
 
 | Path | Active when | How |
 |------|-------------|-----|
 | **Summoning beacon** (standard) | `SummonObjectClass` is set | A physical object stands at each of the boss's spawn locations. Hold the interact action on it. |
-| **Menu button** (fallback) | `SummonObjectClass` is empty | The old "Boss rufen" button on the Boss-Tree detail page. |
+| **Menu button** (fallback) | `SummonObjectClass` is empty | The "Boss rufen" button on the Boss-Tree detail page. |
+| **Altar** | `SpawnMode: "Altar"` | A `DMEW_BossAltar` object with a hold action. The boss is skipped by the periodic rotation entirely. Built but **not** verified in-game — see [[Boss System]] and [[Config Boss]]. |
+
+All three end up in the same place: `DMEBossTreeCallManager.SpawnCalledBossAt`, so the squad joins the normal on-demand lifecycle regardless of how it was summoned. This page describes the beacon and menu paths; the altar has its own requirements (collectible figures) documented in [[Boss Figures]].
 
 ---
 
 ## The Beacon Path
 
-1. The server places one `DMEW_BossBeacon` object on **every** entry in the boss's `BossWaypointsPoints` at mission start.
+1. At **server start** the beacon service places one object of the class named in `SummonObjectClass` on **every** entry in the boss's `BossWaypointsPoints`. Only bosses that are `Enable = 1`, callable (`TreeRow >= 2` or `IsFinalBoss == 1`) and carry a non-empty `SummonObjectClass` get beacons. A class that is not a `DMEW_BossBeacon` is created but then discarded with a warning — no action would appear on it.
 2. A player who has completed the previous tree row walks up to any of them and holds the **"Boss rufen"** action for 8 seconds.
 3. Everything is re-validated server-side. There is no distance check — standing at the beacon *is* the proximity requirement the old `CallRadius` stood in for.
 4. On success the per-player cooldown arms immediately and a **warning countdown** starts (`SummonWarningSeconds`, default 90 s).
 5. Two announcements go out at once: a **local** one to everyone within `SummonBroadcastRadius`, and a **server-wide** one that deliberately carries **no location**. The server learns that something is happening; finding out where is the players' problem.
-6. When the countdown ends the boss spawns `SummonApproachDistance` away (default 250 m, random bearing, never in water) and **marches toward the beacon**, guards in tow. A third, local announcement marks the arrival.
+6. When the countdown ends the boss spawns `SummonApproachDistance` away (default 250 m, random bearing) and **marches toward the beacon**, guards in tow. A third, local announcement marks the arrival.
+
+The approach point avoids water by re-rolling the bearing up to **8** times; if all eight candidates land in the sea it falls back to the beacon position itself, so a summon is never lost to bad terrain.
 
 If the caller dies or disconnects during the countdown, the boss comes anyway — the cooldown is already spent. A server restart during the countdown cancels the summon; the cooldown survives, because it is stored per player on disk.
 
@@ -56,7 +61,7 @@ The menu button sends the RPC `DMEW_RPC_BOSS_CALL_REQUEST` → server handler `D
 | 2 | Boss entry exists | `INVALID` | Anfrage ungültig. |
 | 3 | Boss is `Enable=1` | `DISABLED` | Boss-Eintrag deaktiviert/ungültig. |
 | 4 | Boss is callable (`TreeRow>=2` or Final) | `DISABLED` | Boss-Eintrag deaktiviert/ungültig. |
-| 5 | Boss not already active | `ALREADY_ACTIVE` | Boss ist bereits aktiv. |
+| 5 | Boss not already active — checked in **both** managers (called squads *and* the periodic rotation) | `ALREADY_ACTIVE` | Boss ist bereits aktiv. |
 | 6 | Waypoints present | `DISABLED` | Boss-Eintrag deaktiviert/ungültig. |
 | 7 | **Player within a waypoint's call radius** | `TOO_FAR` | **Kein Boss gefunden!** |
 | 8 | Boss unlocked in the tree | `NOT_UNLOCKED` | Boss noch nicht freigeschaltet. |
@@ -65,7 +70,7 @@ The menu button sends the RPC `DMEW_RPC_BOSS_CALL_REQUEST` → server handler `D
 
 On success → **"Boss naehert sich. Gebe acht!"**
 
-Both paths run this same chain — it lives in `DMEBossTreeCallManager.ValidateSummonRequest`. The beacon path passes `skipRadiusCheck = true` and therefore skips **step 7 only**: the player is standing at the beacon, which is exactly the proximity that `CallRadius` was approximating. Every other check is identical, and all of them are server-authoritative. The action's client-side visibility check is display convenience and is never the deciding factor.
+Both paths run this same chain — it lives in `DMEBossTreeCallManager.ValidateSummonRequest`. The beacon path passes `skipRadiusCheck = true` and therefore skips **step 7 only**: the player is standing at the beacon, which is exactly the proximity that `CallRadius` was approximating. Every other check is identical, and all of them are server-authoritative. The hold action itself has **no** client-side gating: `ActionCondition` only proves the target is a `DMEW_BossBeacon` and then returns true, so the action is offered to everyone standing at a beacon. It has to be that way — the beacon's boss class is set server-side only and is not net-synced, so testing it on the client would hide the action from every player. Rejections are therefore only visible after the 8-second hold, as a yellow message.
 
 ---
 
@@ -78,7 +83,7 @@ After validation passes (`RequestPlayerCallSpawn`):
 3. `DMEBossSpawner.SpawnBossWithGuards(entry, spawnPos)` spawns the boss (plus guards and an optional wingman) with a random facing.
 4. The per-player cooldown is armed (default **7200 s = 2 h**, `Boss_Call_Cooldown_Per_Player_Seconds`).
 
-The guards spread in a ring around the boss (`BossRadiusMax`, default 120 m) — that is guard scatter, not boss scatter.
+Guards spawn in a tight ring **3–7 m** around the boss — a fixed code constant, not a config value. `BossRadiusMax` is something else entirely: it is the boss's leash radius to its spawn anchor. Guards that fall more than 40 m behind the boss get a catch-up waypoint, also a fixed constant.
 
 **Cooldown persistence:** call cooldowns survive restarts — `DMEBossPlayerCallCooldownService` writes one JSON file per player to `$profile:DeadmansEcho/War/Boss/PlayerCallCooldowns/<steam64>.json` with the shape `{ "PlayerSteam64": "...", "Cooldowns": { "<bossNPCClass>": <unix expiry timestamp> } }`. Expired entries are pruned automatically on first load. Deleting a player's file resets all of that player's call cooldowns.
 

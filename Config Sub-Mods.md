@@ -32,11 +32,13 @@ This page documents the **editable settings files** of the three DME-WAR side-mo
 
 | Field | Type | Default | Values / range | Example | What it does |
 |-------|------|---------|----------------|---------|--------------|
-| `FileUpdateEnable` | int (0/1) | `1` | `0` or `1` | `1` | Legacy flag carried over from the original A6 base. The current DME persistence always writes each player's `.dat` file regardless of this value, so it has no effect today. Leave it at `1`. |
+| `FileUpdateEnable` | int (0/1) | `1` | `0` or `1` | `1` | Carried over from the original A6 base (same meaning as there). It does **not** control the player `.dat` persistence — that always runs. Today its only effect is to allow the one-time `ItemListMode` self-correction described below: at `1` the mod may fix the inverted mode, at `0` it never rewrites `Settings.json`. Leave it at `1` unless you want the file left strictly untouched. |
 | `StarterContainerType` | string | `"DME_SecureContainer_Alpha"` | any DME secure-container class name, or `""` | `"DME_SecureContainer_Gamma"` | The container a brand-new player is given. Must be one of the mod's case classes (see values table below). Empty string `""` = players get no starter container. |
 | `Lifetime` | int (seconds) | `604800` | `0`+ (seconds) | `1209600` | How long the container's despawn timer is refreshed to. `604800` = 7 days. Higher = the container survives longer if it ever ends up on the ground. |
-| `ItemListMode` | int | `2` | `1` = blacklist, `2` = whitelist | `2` | Decides how `ItemList` is read. `2` (whitelist) = **only** listed item types may go in. `1` (blacklist) = listed types are the **only** ones blocked. |
-| `ItemList` | list of strings | `["Clothing", "Weapon_Base"]` | any item class or base class names | `["Clothing", "Weapon_Base", "Ammunition_Base"]` | The item types the whitelist/blacklist applies to. Base classes (like `Weapon_Base`) match every item that inherits from them. |
+| `ItemListMode` | int | `1` | `1` = blacklist, `2` = whitelist, anything else (incl. `0` or a missing key) = **no filter** | `1` | Decides how `ItemList` is read. `1` (blacklist, the A6 default) = the listed types are the only ones **blocked**. `2` (whitelist) = **only** the listed types may go in. Any other value lets everything in, so a typo can never make the container unusable. |
+| `ItemList` | list of strings | `["Clothing", "Weapon_Base"]` | any item class or base class names | `["Clothing", "Weapon_Base", "Ammunition_Base"]` | The item types the blacklist/whitelist applies to. Base classes (like `Weapon_Base`) match every item that inherits from them. With the default `ItemListMode` `1`, this list means "clothes and guns are the only things you may **not** store". |
+
+> **One-time self-correction.** An early DME build shipped `ItemListMode` `2` (whitelist) together with A6's *blacklist* entries `["Clothing", "Weapon_Base"]`, which inverted the meaning — nothing but clothes and guns fit in the 2×2 starter case. On load the mod detects exactly that fingerprint (mode `2` + exactly those two entries + `FileUpdateEnable` `1`), resets the mode to `1` and re-saves, with a warning in the log. A deliberately configured whitelist with any other content is left alone.
 
 **Values for `StarterContainerType`** (from [[Secure Container]]): `DME_SecureContainer_Alpha` (2×2), `DME_SecureContainer_Beta` (3×2), `DME_SecureContainer_Epsilon` (4×2), `DME_SecureContainer_Gamma` (4×3), `DME_SecureContainer_Kappa` (4×4). The `Military` / `Special` variants only exist when the TerjeRadiation mod is installed.
 
@@ -46,18 +48,20 @@ This page documents the **editable settings files** of the three DME-WAR side-mo
 |------|--------|
 | New players start with a bigger case | Set `StarterContainerType` to a larger class, e.g. `"DME_SecureContainer_Kappa"` |
 | New players get **no** free container | Set `StarterContainerType` to `""` |
-| Allow only clothes, guns **and ammo** inside | Keep `ItemListMode` at `2`, add the ammo base to `ItemList`: `["Clothing", "Weapon_Base", "Ammunition_Base"]` |
-| Allow *everything except* a few types | Set `ItemListMode` to `1` and list the types to block in `ItemList` |
+| Allow *everything except* a few types (the default) | Keep `ItemListMode` at `1` and list the types to block in `ItemList` |
+| Also block ammo | Keep `ItemListMode` at `1`, add the ammo base to `ItemList`: `["Clothing", "Weapon_Base", "Ammunition_Base"]` |
+| Allow **only** clothes, guns and ammo | Set `ItemListMode` to `2` and put exactly those types in `ItemList` |
+| Allow anything at all | Set `ItemListMode` to `0` |
 | Make the container last 14 days | Set `Lifetime` to `1209600` (14 × 86400) |
 
 ### Complete example (`Settings.json`)
 
 ```jsonc
 {
-    "FileUpdateEnable": 1,                        // legacy A6 flag, leave at 1
+    "FileUpdateEnable": 1,                        // A6 flag; 0 = never rewrite this file
     "StarterContainerType": "DME_SecureContainer_Alpha",  // starter case for new players ("" = none)
     "Lifetime": 604800,                          // container lifetime refresh in seconds (7 days)
-    "ItemListMode": 2,                           // 1 = blacklist, 2 = whitelist
+    "ItemListMode": 1,                           // 1 = blacklist, 2 = whitelist, else = no filter
     "ItemList": [                                // types the mode above applies to
         "Clothing",
         "Weapon_Base"
@@ -208,6 +212,7 @@ These protect the player from dying or being griefed during character selection.
 | `RunMaterializeAllOnStart` | int (0/1) | `0` | `0` or `1` | `0` | One-shot uninstall helper: set to `1` and reboot to force every stored container back into the world. It auto-resets to `0` afterwards. |
 | `ContainerWhitelist` | list of strings | see below | container base-class names | `["Barrel_ColorBase", "SeaChest"]` | Which world containers are eligible (matched by class inheritance). An entry whose class does not exist on the server is simply ignored. |
 | `ItemBlacklist` | list of strings | `["Container_Base", "ExpansionEntityStoragePlaceholder"]` | item base-class names | see below | Item subtrees that must **stay physical** (never virtualized), e.g. nested containers. |
+| `SlotBlacklist` | list of strings | `[]` | attachment slot names | `["Att_Flashlight"]` | **Extra** attachment slots to keep physical. The lock slots (`Att_CombinationLock`, `CodeLock`) are hard-coded as never-virtualized and do **not** need an entry here — see [[Troubleshooting]]. |
 
 **`ContainerWhitelist` default:** `Barrel_ColorBase`, `SeaChest`, `WoodenCrate`, `A6_Openable_Base`, `A6_Openable_Placeable_Base`, `Psyern_Object_metal_shelf_1`, `Psyern_Object_metal_shelf_2`, `Psyern_Object_metal_shelf_3`. See the whitelist table in [[Virtual Storage]] for what each covers.
 
@@ -260,7 +265,8 @@ These protect the player from dying or being griefed during character selection.
     "ItemBlacklist": [                   // subtrees that must stay physical
         "Container_Base",
         "ExpansionEntityStoragePlaceholder"
-    ]
+    ],
+    "SlotBlacklist": []                  // extra slots to keep physical (lock slots are hard-coded)
 }
 ```
 

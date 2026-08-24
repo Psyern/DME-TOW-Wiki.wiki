@@ -28,7 +28,7 @@ The steadily descending line is the entity count as closed containers are serial
 
 - **Close → virtualize:** snapshot the inventory tree in memory, write it atomically to `.dat` (with `.bak` rotation and a header read-back check), and only **then** delete the real entities. If any write step fails, the transaction aborts and the items stay physical — nothing is deleted before the file is verified.
 - **Open → restore:** validate the file header (magic / version / storage ID), then spawn a bounded number of root subtrees per tick, re-apply engine-side state (health per zone, quantity, ammo, wetness, temperature, food stage, lifetime…) and replay each item's native `OnStoreSave` stream, before releasing the lock.
-- **Auto-close:** containers without an open/close API (e.g. SeaChest, WoodenCrate) virtualize on a configurable idle timer and are re-materialized on demand through a "restore contents" action; barrels and A6/Psyern furniture hook their real Open()/Close().
+- **Auto-close:** containers without an open/close API (e.g. SeaChest, WoodenCrate) virtualize on a configurable idle timer and are re-materialized on demand through the *Inhalt auspacken* ("unpack contents") action; barrels and A6/Psyern furniture hook their real Open()/Close().
 - **Crash safety:** the format uses `FileSerializer` binary I/O with per-`Write`/`Read` return checks, sentinels around every node and native stream, atomic tmp→primary→bak rotation, and corrupt/orphan files are **rotated, never deleted**.
 
 Storage layout:
@@ -46,13 +46,15 @@ $profile:DME_Virtual_Storage\
 
 Matching is by `IsKindOf` against the config inheritance tree, so colour/variant subclasses are caught automatically. A whitelist entry whose class does not exist on the server (e.g. an A6 class on a vanilla server) is harmless — `IsKindOf` simply never matches it.
 
-| Whitelist base | Covers | Provided by |
-|----------------|--------|-------------|
+All six entries below are part of the **core**'s default `ContainerWhitelist`; the "Leaf hook" column says which PBO supplies the matching script-side hook (without it the class is whitelisted but never virtualizes).
+
+| Whitelist base | Covers | Leaf hook from |
+|----------------|--------|----------------|
 | `Barrel_ColorBase` | Barrel Blue/Green/Red/Yellow | Core PBO |
 | `SeaChest` | SeaChest (idle-timer path) | Core PBO |
 | `WoodenCrate` | WoodenCrate (idle-timer path) | Core PBO |
 | `A6_Openable_Base` | A6 safes, lockers, cabinets, vaults, refrigerator, rifle safes | A6 compat PBO |
-| `A6_Openable_Placeable_Base` | A6 Military Storage Crate | A6 compat PBO |
+| `A6_Openable_Placeable_Base` | A6 Military Storage Crate | A6 compat PBO (via script inheritance from `A6_Openable_Base`) |
 | `Psyern_Object_metal_shelf_1/2/3` | Psyern metal shelves | Psyern compat PBO |
 
 An **item blacklist** keeps whole item subtrees physical if they contain a `Container_Base`, an `ExpansionEntityStoragePlaceholder`, or a live EnergyManager wiring connection — so nested containers and powered/plugged items are never torn apart or lost.
@@ -61,11 +63,11 @@ An **item blacklist** keeps whole item subtrees physical if they contain a `Cont
 
 ## The three PBOs
 
-Virtual Storage ships as one standalone core plus two optional compatibility PBOs. The core is fully vanilla-capable; the compat PBOs add nothing but the hooks and whitelist entries for their target furniture mod, and are simply not installed if that mod is absent.
+Virtual Storage ships as one standalone core plus two optional compatibility PBOs. The core is fully vanilla-capable and already carries the **complete** default whitelist (A6 and Psyern classes included); the compat PBOs add nothing but the script hooks for their target furniture mod, and are simply not installed if that mod is absent.
 
 ### 1. `DME_Virtual_Storage` (core)
 
-The complete engine: 3_Game config/constants/logging, the manager state-machine, the `.dat` store, `modded class Container_Base` + `modded class Barrel_ColorBase`, the restore action, and the mission-server bootstrap. Vanilla-standalone.
+The complete engine: 3_Game config/constants/logging, the manager state-machine, the `.dat` store, `modded class Container_Base` plus the vanilla leaf hooks (`Barrel_ColorBase`, `SeaChest`, `WoodenCrate`), the restore action, and the mission-server bootstrap. Vanilla-standalone.
 
 ```cpp
 requiredAddons[] = { "DZ_Data" };
@@ -73,7 +75,7 @@ requiredAddons[] = { "DZ_Data" };
 
 ### 2. `DME_Virtual_Storage_A6` (optional)
 
-Adds `modded class A6_Openable_Base` (Open/Close hooks with a store-load guard) plus the A6 whitelist defaults. World layer only.
+Adds `modded class A6_Openable_Base` (Open/Close hooks, leaf `OnStoreSave`/`OnStoreLoad` and a store-load guard). Script inheritance carries it to `A6_Coverable_Base` and `A6_Openable_Placeable_Base`. World layer only — the whitelist entries themselves already ship in the core.
 
 ```cpp
 requiredAddons[] = { "DZ_Data", "A6_Base_Storage", "A6_BaseClasses", "DME_Virtual_Storage" };
@@ -156,7 +158,7 @@ All configuration lives in **one server-side file**: `$profile:DME_Virtual_Stora
 A container only becomes virtual once it has an **idle stamp**, and it only gets one when it
 is interacted with — opened, restored, or marked dirty. A container that was placed and never
 opened is invisible to the system: no stamp, no idle sweep, no virtualization, and therefore
-no *Unpack contents* action on it.
+no *Inhalt auspacken* action on it.
 
 That is why six identical shelves can behave differently: only the one you opened and filled
 is affected. Empty containers are skipped as well.
@@ -167,7 +169,7 @@ untouched containers eligible after `ColdVirtualizeMinutes`.
 
 ## Unpacking a closed container (fixed 2026-08-23)
 
-Using *Unpack contents* on a **closed** A6 Military Crate or barrel used to dump the entire
+Using *Inhalt auspacken* on a **closed** A6 Military Crate or barrel used to dump the entire
 contents on the ground while the crate stayed shut.
 
 A closed container accepts no cargo:

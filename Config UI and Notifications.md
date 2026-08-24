@@ -190,7 +190,9 @@ An array of icon definitions. One default ships: a refresh icon (`set:dayz_gui i
 
 - **Location:** `$profile:DeadmansEcho/War/war_webhook.json`
 - **Class:** `WarWebhookConfig` (`DME_War/scripts/3_Game/WarWebhookConfig.c`; sender: `DME_War/scripts/4_World/WarWebhookService.c`)
-- **Purpose:** Posts a message to a **Discord channel** when a zone is captured, sabotaged, or a boss is killed. Turn it on, paste a webhook URL, and pick your text and colours.
+- **Purpose:** Posts a message to a **Discord channel** on three events: a zone is **captured**, a zone is **sabotaged** by a bandit, and a **player is killed by a boss**. Turn it on, paste a webhook URL, and pick your text and colours.
+- **Note on the "boss kill" message:** despite the field names, it fires when a **boss squad kills a player**, not when players kill a boss. The default text (`{PLAYER} was killed by '{BOSS}'!`) matches that behaviour.
+- A zone that is **auto-neutralised** after 7200s without an ownership change also posts a *capture* message, with the player name `Banditen` and faction `Neutral`.
 - **Hot-reload:** Yes — URL, templates, and colours are picked up on the next send after a server-side reload; otherwise restart (see [[Server Setup]]).
 
 ### How to get a Discord webhook URL (step by step)
@@ -215,13 +217,13 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 | `WebhookURL` | The Discord webhook link (see steps above). Empty = nothing is sent. | text | `""` | a full Discord webhook URL | `"https://discord.com/api/webhooks/123/abc"` |
 | `Username` | The name the message is posted under in Discord. | text | `"DeadmansEcho War"` | any text | `"War Report"` |
 | `AvatarURL` | Optional image URL used as the poster's avatar. Leave empty for the webhook default. | text | `""` | an image URL, or empty | `"https://i.imgur.com/xxxx.png"` |
-| `EmbedTitle` | Title line of the **zone-capture** message. | text | `"Zone eingenommen!"` | any text | `"Zone captured!"` |
+| `EmbedTitle` | Title line of the **zone-capture** message — and of the sabotage and startup-test messages, which reuse the same embed builder. | text | `"Zone eingenommen!"` | any text | `"Zone captured!"` |
 | `ColorsHex` | Left border colour of the capture embed, chosen by faction. A small group of `"Faction": "#RRGGBB"` pairs. **Effectively not editable — see the known issue below.** | object (text→text) | `East #e6000f`, `West #0058e6`, `Neutral #ffeb0a` | hex colours `#RRGGBB` | see example |
 | `MessageTemplate` | Body text of the zone-capture message. Supports placeholders. | text | `"Zone {ZONE} wurde eingenommen von Spieler {PLAYER} fuer Fraktion {FACTION}!"` | any text + placeholders | `"{ZONE} taken by {PLAYER} ({FACTION})"` |
 | `SendTestOnServerStart` | Sends one test message each time the server boots (handy for checking the URL). | bool | `false` (off) | `true` = on, `false` = off | `"SendTestOnServerStart": true` |
 | `TestMessageTemplate` | The text of that startup test message. | text | `"[TEST] Serverstart: Webhook OK ({TIME})"` | any text + `{TIME}` | `"[TEST] up at {TIME}"` |
-| `BossKillEmbedTitle` | Title line of the **boss-kill** message. | text | `"Boss Kill!"` | any text | `"A boss has fallen!"` |
-| `BossKillMessageTemplate` | Body text of the boss-kill message. Supports placeholders. | text | `"{PLAYER} was killed by '{BOSS}'!"` | any text + placeholders | `"{BOSS} killed {PLAYER}"` |
+| `BossKillEmbedTitle` | Title line of the **boss-kill** message (sent when a boss kills a player). | text | `"Boss Kill!"` | any text | `"A survivor has fallen!"` |
+| `BossKillMessageTemplate` | Body text of the boss-kill message. Supports placeholders — `{PLAYER}` is the player who **died**, `{BOSS}` the boss that killed them. | text | `"{PLAYER} was killed by '{BOSS}'!"` | any text + placeholders | `"{BOSS} killed {PLAYER}"` |
 | `BossKillColorHex` | Left border colour of the boss-kill embed. | text (hex) | `"#8B0000"` (dark red) | `#RRGGBB` | `"#FF0000"` |
 
 **Placeholders** (the mod replaces these automatically):
@@ -229,12 +231,12 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 | Placeholder | Replaced with | Used in |
 |-------------|---------------|---------|
 | `{ZONE}` | the zone name | `MessageTemplate` |
-| `{PLAYER}` | the player's name | `MessageTemplate`, `BossKillMessageTemplate` |
+| `{PLAYER}` | the capturing player in `MessageTemplate`; the **killed** player in `BossKillMessageTemplate` | `MessageTemplate`, `BossKillMessageTemplate` |
 | `{FACTION}` | the capturing faction | `MessageTemplate` |
 | `{BOSS}` | the boss name | `BossKillMessageTemplate` |
 | `{TIME}` | server timestamp | `TestMessageTemplate` |
 
-**`ColorsHex` keys.** `East`, `West`, and `Neutral` (Neutral is also used for Bandits). A **sabotage** message (BANDIT resets a zone to neutral) always uses a fixed dark colour and ignores these.
+**`ColorsHex` keys.** `East`, `West`, and `Neutral` (Neutral is also used for Bandits and for the startup test message). A **sabotage** message (BANDIT resets a zone to neutral) always uses a fixed dark colour (`#1A1A1A`) and ignores these; its body text is hard-coded too (`"Sabotage: <zone> wurde von <player> (BANDIT) auf NEUTRAL zurueckgesetzt."`) — only `EmbedTitle` still applies to it.
 
 > **KNOWN ISSUE — custom `ColorsHex` values are reset on load.** The loader's migration step (`WarWebhookService.MigrateCfg`) not only fills in *missing* `East`/`West`/`Neutral` entries, it also **overwrites any entry whose value differs from the built-in default** and saves the file back. In practice this means editing `ColorsHex` does not work: your custom colour is replaced with the default (`East #e6000f`, `West #0058e6`, `Neutral #ffeb0a`) the next time the config is loaded. Until this is changed in code, faction embed colours are effectively fixed.
 
@@ -280,7 +282,9 @@ A "webhook URL" is a private link that lets the server post messages into one Di
 
 - **Location:** `$profile:DeadmansEcho/War/teleport_config.json`
 - **Class:** `DMEW_TeleportConfig` (`DME_War/scripts/4_World/DMEW_TeleportConfig.c`)
-- **Purpose:** Defines fast-travel points. A player walks up to a placed **tool object**, holds the interact action for a few seconds, and is teleported to a **destination**. The default file ships with 4 points that form 2 round-trips.
+- **Purpose:** Defines fast-travel points. A player walks up to the **tool object**, holds the interact action for **4 seconds** (fixed, not configurable), and is teleported to a **destination**. The default file ships with 4 points that form 2 round-trips.
+- **The mod spawns the tool objects itself.** `DMEW_TeleportSpawner` creates one object per entry a few seconds after server start, at `ToolPos` with `ToolRotation`, and makes it non-takeable and immune to damage. You do **not** place them via an object spawner — just enter the coordinates here.
+- **Who may use it:** teleporting is server-gated. The player must be **EAST or WEST** (NEUTRAL/BANDIT are refused) **and** their faction must currently own **at least 3 zones** ("Teleport locked. Your faction needs 3 zones."). A per-teleporter, per-player cooldown then applies, shortened by the number of zones the faction holds: 3 zones → 900s, 4 → 500s, 5 → 150s, 6 or more → 90s.
 - **Hot-reload:** Yes — supports server-side reload; otherwise restart (see [[Server Setup]]).
 
 The file has a single list called `Teleports`. Each entry is one teleport point.
@@ -291,8 +295,8 @@ Positions are written as **text** in `"x, y, z"` form (comma **and** space betwe
 
 | Field | What it does | Type | Default | Values | Example |
 |-------|--------------|------|---------|--------|---------|
-| `ToolObject` | The class name of the object the player interacts with to teleport. | text | `"psyerns_handlock"` | any valid object class name | `"psyerns_handlock"` |
-| `ToolPos` | Where that tool object stands in the world. **Must match the object's real placed position** or players can't reach it. | text `"x, y, z"` | `"0, 0, 0"` | any world coordinate | `"3704.38, 403.6, 6010.27"` |
+| `ToolObject` | The class name of the object that is spawned and interacted with. Only **`psyerns_handlock`** actually works — the teleport index and the hold action live on that class; any other class spawns but cannot be used. | text | `"psyerns_handlock"` | `"psyerns_handlock"` | `"psyerns_handlock"` |
+| `ToolPos` | Where the tool object is spawned. | text `"x, y, z"` | `"0, 0, 0"` | any world coordinate | `"3704.38, 403.6, 6010.27"` |
 | `ToolRotation` | The orientation of the tool object (`yaw, pitch, roll`). Only matters for lining the object up visually. | text `"x, y, z"` | `"0, 0, 0"` | degrees | `"137, 0, 0"` |
 | `Destination` | Where the player is teleported **to**. | text `"x, y, z"` | `"0, 0, 0"` | any world coordinate | `"11829.9, 140.557, 12472.7"` |
 
@@ -300,13 +304,12 @@ Positions are written as **text** in `"x, y, z"` form (comma **and** space betwe
 
 | Goal | Do this |
 |------|---------|
-| Add a new teleport point | Add a new `{ … }` object to the `Teleports` list with all four fields |
-| Make a two-way route | Add two entries: A→B and B→A (swap `ToolPos`/`Destination`, place a tool object at each end) |
-| Use a different interact object | Change `ToolObject` to another placed object's class name |
+| Add a new teleport point | Add a new `{ … }` object to the `Teleports` list with all four fields, then restart (or hot-reload and restart to respawn the objects) |
+| Make a two-way route | Add two entries: A→B and B→A (swap `ToolPos`/`Destination`) — each entry spawns its own tool object |
 | Move an existing teleport's exit | Change that entry's `Destination` |
 | Remove a teleport | Delete its `{ … }` block from the list (mind the commas) |
 
-> The tool object itself is placed in the world separately (for example via your object-spawner / event system). This file only tells the mod **which object, where it stands, and where it sends you** — it does not spawn the object for you. If the numbers here don't match the placed object, the teleport won't trigger.
+> The tool objects are spawned from this file at server start, so `ToolPos` **is** the object's position — there is nothing to place by hand. Note that a hot-reload only refreshes the data; already-spawned objects are not moved or removed, so position changes want a restart.
 
 **Complete example (`teleport_config.json`):**
 

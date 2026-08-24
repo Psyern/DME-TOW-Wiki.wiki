@@ -14,7 +14,7 @@ $profile:DeadmansEcho/War/Crates.json
 $profile:DeadmansEcho/War/LootPresets.json
 ```
 
-`$profile` is your server's profile folder (the `-profiles=` path). See [[Server Setup]] for where that is on disk. If either file is missing, the mod **creates it automatically** with default values on the next server start. A ready-made copy also ships with the mod under `DME_War/ExampleConfigs/` if you ever need to reset to a known-good starting point.
+`$profile` is your server's profile folder (the `-profiles=` path). See [[Server Setup]] for where that is on disk. If either file is missing, the mod **creates it automatically** with default values on the next server start. A ready-made copy also ships with the mod under `DME_War/ExampleConfigs/` if you ever need to reset to a known-good starting point. Note that the shipped `Crates.json` carries **testing** values, not the defaults — `IntervalSeconds: 60`, `TickSeconds: 10`, `DespawnAfterSeconds: 600`. Raise them before using it on a live server.
 
 > **Before editing anything:** make a backup, keep the JSON valid (no comments, no trailing commas), and restart the server so changes take effect. Full step-by-step in [[Editing Configs]].
 
@@ -139,7 +139,7 @@ Controls the crate spawn schedule and points each zone type at a loot preset. Re
 
 ## File 2: `LootPresets.json`
 
-Holds the actual item lists. Each **preset** is a named bundle of items; each item has a class name, a count, and a spawn chance. Presets are referenced by name from `Crates.json` (and are also used by the Boss reward system — see [[Config Boss]]).
+Holds the actual item lists. Each **preset** is a named bundle of items; each item has a class name, a count, and a spawn chance. Presets are referenced by name from `Crates.json` — and **only** from there. They are *not* used by the boss reward system: boss crates are filled from `Boss/LootRewards.json`, a different file with a different schema (see [[Config Boss]]).
 
 ### File structure
 

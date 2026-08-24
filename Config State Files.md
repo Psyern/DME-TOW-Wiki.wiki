@@ -244,7 +244,7 @@ Example shape:
 | `KillBossNames` | list of strings | Display names — deprecated, kept for old files. |
 | `KillCounts` | map: class → int | Kill count per boss class. |
 | `UnlockedRows` | list of ints | Boss-tree rows unlocked for this player. |
-| `FinalBossUnlocked` | bool | Whether the final boss is callable. |
+| `FinalBossUnlocked` | int (0/1) | `1` = the final boss is callable. |
 
 ---
 

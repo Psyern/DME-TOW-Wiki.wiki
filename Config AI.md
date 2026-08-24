@@ -63,13 +63,15 @@ Controls the AI that automatically populate your zones/POIs: the two faction **g
 
 | Field | Type | Default | Range / Example | What it does (plain language) |
 |-------|------|---------|-----------------|-------------------------------|
-| `LoadoutName` | Text | `"EastLoadout"` / `"WestLoadout"` | any preset name | The guard's gear preset (see the loadout explainer above). Used as a **fallback** when the weighted slots below are all empty. |
-| `LoadoutName1` … `LoadoutName4` | Text | `""` | preset name | Optional gear **pool**. Fill in several presets to make guards spawn with mixed gear. |
+| `LoadoutName` | Text | `"EastLoadout"` / `"WestLoadout"` | any preset name | The guard's gear preset (see the loadout explainer above). **This is the preset the POI guards actually spawn with.** |
+| `LoadoutName1` … `LoadoutName4` | Text | `""` | preset name | Optional weighted gear **pool**. See the note below — this pool does **not** apply to the POI guards. |
 | `LoadoutName1Chance` … `LoadoutName4Chance` | Decimal | `0.0` | `0.0`–`1.0` (weights) | The weight/chance of the matching slot. These are **relative weights** — they do not have to add up to 1. A slot with an empty name or `0` chance is skipped. Example: slot1 `0.7` + slot2 `0.3` = slot1 picked ~70% of the time. |
 | `Count` | Number | `4` | e.g. `2`–`8` | How many guards this faction keeps at each of its POIs (never more than `MaxAIAlivePerPOI`). |
 | `Radius` | Decimal (meters) | `120.0` | e.g. `60`–`200` | How far from the POI center guards spawn and patrol (their patrol range is about 60% of this). |
 
 > **Good to know:** the very first time the file loads, the mod copies `LoadoutName` into `LoadoutName1` (with chance `1.0`) and writes out all four slots. So do not be alarmed when extra `LoadoutNameX` keys appear in the file — that is normal.
+
+> **Important — where the weighted pool is actually used.** The POI guard spawner passes `LoadoutName` straight to the spawn call and never rolls the weighted slots. The `LoadoutName1..4` / `…Chance` pool is only read through `PickGuardLoadoutName()`, which is used by the **[[HeliBackup]] reinforcement squads** and as the **[[AI Backup]] fallback** when `ai_backup.json` has no loadout of its own. If you want your zone/POI guards to wear a different preset, change `LoadoutName` — filling only the numbered slots will not change them.
 
 ### `Bandits`
 
@@ -95,7 +97,8 @@ Faction points given to the **killer** when they kill an AI.
 - **Fewer AI for performance** → lower `Count` / `MaxAIAlivePerPOI`, and raise `RespawnSeconds`.
 - **No bandits** → set `EnableBandits` to `0`.
 - **Bandits that leave neutral players alone** → set `BanditsHostileToNeutral` to `0`.
-- **Guards with varied gear** → fill `LoadoutName1`–`LoadoutName4` and give each a chance value.
+- **Change what your POI guards wear** → change `LoadoutName` (the numbered slots do not affect POI guards).
+- **Varied gear for HeliBackup drops / AI-Backup fallback** → fill `LoadoutName1`–`LoadoutName4` and give each a chance value.
 - **Turn the whole guard/bandit system off** → set `Enabled` to `0`.
 - **Punish team-killing harder** → make `KillFriendlyFactionAI` more negative (e.g. `-50`).
 
@@ -185,20 +188,24 @@ Set by `CostMode`:
 | `CostFactionPoints` | Number | `200` | `0` or more (`0` = free) | Points removed from the team pool per call. |
 | `SpawnCount` | Number | `4` | `1`–`4` | How many AI drop per call. Anything above `4` is forced down to `4`. |
 | `DespawnAfter` | Number (seconds) | `900` | e.g. `300`–`1800` | How long the squad lives before it disappears. This is **also** how long that zone stays locked before it can be called again. `900` = 15 minutes. |
-| `LoadoutWest` / `LoadoutEast` | Text | `""` | preset name | Generic fallback gear preset per faction. |
-| `LoadoutWest1`…`LoadoutWest4`<br>`LoadoutEast1`…`LoadoutEast4` | Text | `""` | preset name | Gear **pool** per faction; one is picked at random for each AI. If all are empty, the mod falls back to `LoadoutWest`/`LoadoutEast`, and then to the guard loadout from `AI.json`. |
+| `LoadoutWest` / `LoadoutEast` | Text | `""` | preset name | Generic gear preset per faction. It is put into the **same** random pool as the numbered slots, so it only behaves as a fallback while those four are empty. |
+| `LoadoutWest1`…`LoadoutWest4`<br>`LoadoutEast1`…`LoadoutEast4` | Text | `""` | preset name | Gear **pool** per faction; every non-empty name (including the generic one above) is one equally likely option, drawn per AI. If the whole pool is empty, the mod falls back to the guard loadout from `AI.json`. |
 | `ZoneBackUp` | Block of lists | `Zone1`–`Zone5` → `[]` | see below | The spawn points for each zone's squad. |
 
 ### `ZoneBackUp` — the spawn points (important)
 
-`ZoneBackUp` is a block with five fixed keys: `Zone1`, `Zone2`, `Zone3`, `Zone4`, `Zone5`. Each key holds a **list of world positions**, written as `"X Y Z"` text strings (the same coordinate format used elsewhere in the mod — X and Z are the map position, Y is the height).
+`ZoneBackUp` is a block with five fixed keys: `Zone1`, `Zone2`, `Zone3`, `Zone4`, `Zone5`. Each key holds a **list of world positions**. The field is typed as a list of `vector`, and DayZ's JSON writer stores a `vector` as an **array of three numbers** `[X, Y, Z]` — X and Z are the map position, Y is the height. Do **not** write them as `"X Y Z"` text strings.
 
 When a General calls backup for a zone, the squad spawns at **random points chosen from that zone's list**. An **empty list `[]` means "no spawn points"** and the call fails. So you must add at least one coordinate to every zone you want to be usable. For how to read coordinates in-game and paste them in, see [[Editing Configs]].
 
 Example of a filled zone:
 
 ```json
-"Zone1": ["4800 340 9630", "4810 342 9640", "4825 341 9655"]
+"Zone1": [
+    [4800.0, 340.0, 9630.0],
+    [4810.0, 342.0, 9640.0],
+    [4825.0, 341.0, 9655.0]
+]
 ```
 
 ### If you want… (ai_backup.json)
@@ -208,7 +215,7 @@ Example of a filled zone:
 - **Let it be called more often** → lower `GlobalCooldown` and/or `DespawnAfter`.
 - **Smaller squads** → lower `SpawnCount` (the ceiling is `4`).
 - **Give backup its own gear** → fill `LoadoutWest1..4` / `LoadoutEast1..4`; otherwise it reuses the guard gear from `AI.json`.
-- **Make a zone actually callable** → add at least one `"X Y Z"` point to that zone under `ZoneBackUp`.
+- **Make a zone actually callable** → add at least one `[X, Y, Z]` point to that zone under `ZoneBackUp`.
 - **Charge for calls** → keep `CostMode` on `"FACTION_POINTS"` and set `CostFactionPoints` (this is the only supported currency).
 
 ### Complete example — `ai_backup.json`
@@ -233,8 +240,8 @@ Example of a filled zone:
     "LoadoutEast2": "",
     "LoadoutEast3": "",
     "LoadoutEast4": "",
-    "ZoneBackUp": {                    // spawn points per zone ("X Y Z" strings)
-        "Zone1": ["4800 340 9630", "4810 342 9640"],
+    "ZoneBackUp": {                    // spawn points per zone ([X, Y, Z] number arrays)
+        "Zone1": [[4800.0, 340.0, 9630.0], [4810.0, 342.0, 9640.0]],
         "Zone2": [],                   // empty = this zone cannot be called
         "Zone3": [],
         "Zone4": [],

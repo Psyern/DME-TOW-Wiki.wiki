@@ -28,7 +28,7 @@ Common DME-WAR issues and their fixes, organized **Symptom → Cause → Fix**. 
 
 - **Symptom:** Pressing the Boss Tree keybind does nothing.
 - **Cause:** The keybind is unset/colliding, or the menu layout is missing/renamed in the PBO.
-- **Fix:** The menu is bound to `UADMEBossTreeToggle` — verify the keybind (Options → Controls) and confirm it does not collide with another mod. The menu id is `11200` (`DMEW_BOSS_TREE_MENU`); check the client RPT for `CreateWidgets failed for DME_War/GUI/layouts/DMEBossTreeMenu.layout`, which indicates a missing/renamed layout. See [[Boss System]].
+- **Fix:** The menu is bound to `UADMEBossTreeToggle` — verify the keybind (Options → Controls) and confirm it does not collide with another mod. The menu id is `11200` (`DMEW_BOSS_TREE_MENU`); check the client RPT for `[DMEW_BossTree] Menu: CreateWidgets failed for DME_War/GUI/layouts/BossTree/BossTreeMenu.layout`, which indicates a missing/renamed layout. See [[Boss System]].
 
 ### Boss Call always says "Kein Boss gefunden!"
 
@@ -39,8 +39,8 @@ Common DME-WAR issues and their fixes, organized **Symptom → Cause → Fix**. 
 ### Boss reward previews are empty in the menu
 
 - **Symptom:** The 6-tile loot preview on a boss detail page is blank.
-- **Cause:** `Boss/DMEBossRewards.json` ships with empty item lists.
-- **Fix:** Fill in up to 6 class names per boss to populate the 3D previews. Unknown class names are logged and skipped. This file is separate from the actual crate loot in `Boss/LootRewards.json`.
+- **Cause:** `Boss/LootRewards.json` has no `Rewards[]` entry for that boss, or the entry's `GuaranteedItems` / `Items` lists are empty.
+- **Fix:** Fill in the boss's items in `Boss/LootRewards.json`. Preview **and** actual crate loot now come from that one file — the old `Boss/DMEBossRewards.json` is only read once as a migration source and is then moved aside as `DMEBossRewards.json.migrated`. The menu renders at most 6 preview tiles; anything beyond that is summarised as "+N weitere". Class names that exist in neither `CfgVehicles`, `CfgMagazines` nor `CfgWeapons` are logged (`[DMEW_BossTree] Rewards: unbekannte Klasse '…'`) but kept in the config; a tile whose object cannot be created logs `[DMEW_BossTree] Menu: reward preview class unknown:` and stays blank.
 
 ## Server Crashes
 
@@ -49,8 +49,8 @@ Common DME-WAR issues and their fixes, organized **Symptom → Cause → Fix**. 
 ### Crash at "Loading core data" on startup (CE/Hive init)
 
 - **Symptom:** `ACCESS_VIOLATION` exactly at `[CE][Hive] :: Loading core data ...`, roughly 44 seconds after script start; the next expected line (`TERJE_STORAGE_VERSION`) is never reached. No `SCRIPT (E)` errors appear, and all DME modules initialize identically in crashing and stable sessions. Non-deterministic — the same config can boot fine on the next restart.
-- **Cause:** An engine-level race condition in CE `LoadCoreData()`. Contributing factor: `DMEW_ObjectiveManager.c:230` calls `g_Game.GetObjectsAtPosition()` synchronously during `OnInit()` — before the world is fully loaded — which may corrupt engine state. Prior crashes can also leave `modstorageplayers.bin` in a dirty state.
-- **Fix:** Delete/regenerate the CE storage (`storage_1/data/types.bin`) and check/delete a dirty `modstorageplayers.bin`. Replace the init-time `GetObjectsAtPosition` call with stored entity references (same pattern as the `SpawnControlCenter` fix). Validate by running 5 consecutive restarts — no crash at "Loading core data" confirms the cause. (Ten further `GetObjectsAtPosition`/`GetObjectsAtPosition3D` call sites across 8 files are lower-priority follow-ups.)
+- **Cause:** An engine-level race condition in CE `LoadCoreData()`. The contributing factor identified at the time was `DMEW_ObjectiveManager` calling `g_Game.GetObjectsAtPosition()` synchronously during `OnInit()` — before the world is fully loaded. Prior crashes can also leave `modstorageplayers.bin` in a dirty state.
+- **Fix:** The init-time `GetObjectsAtPosition` call has since been removed from `DMEW_ObjectiveManager` (it now works from stored entity references, same pattern as the `SpawnControlCenter` fix), so make sure your PBO is current. If it still happens: delete/regenerate the CE storage (`storage_1/data/types.bin`) and check/delete a dirty `modstorageplayers.bin`. Validate by running 5 consecutive restarts — no crash at "Loading core data" confirms the cause. (One `GetObjectsAtPosition` call site remains, in `DMEW_AltarSpawner.c` — event-triggered with a hard-capped radius, not an init-time call.)
 
 ### Crash ~5s after an early player disconnect (use-after-free)
 

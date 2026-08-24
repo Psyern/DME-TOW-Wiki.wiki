@@ -12,14 +12,19 @@
 2. **Pick a target.** The launch menu lists up to **five configurable strike targets** (name + picture icon), synced from the server config — see [Configuration](#configuration--nuke_configjson) below. The server validates the request (player within 4 m of the control center, all 3 keycards, target name exists in config) and broadcasts a launch announcement naming the player and the target.
 3. **Bomber flyover.** The server spawns a bomber 3000 m from the target and flies it in on a straight heading, broadcasting its engine loop as it approaches.
 4. **Bomb drop and fall.** Over the target the bomber releases the bomb, which falls with an audible whistle.
-5. **Detonation.** On impact the bomb spawns the explosion entity: expanding shockwave, fire column and mushroom-cloud particles, a bright post-process flash, camera shake, tree destruction, an optional radioactive fallout area, and radioactive junk to clean up.
+5. **Detonation.** On impact the bomb spawns two entities: a short-lived explosion entity (expanding shockwave, fire column and mushroom-cloud particles, a bright post-process flash, camera shake) and a persistent fallout controller (radioactive junk to clean up, ground fog, fallout ambience). Every player within **250 m** of the impact point is killed outright, and an optional radioactive fallout area is created.
 6. **Persistent state.** The fallout state persists across server restarts (see [Persistence](#persistence--nuke_statejson)).
 
-Internally the effect is built from **three entities spawned in sequence**:
+Internally the effect is built from a chain of entities. The bomb spawns **two** effect entities at once — one short-lived for the blast, one persistent for the fallout zone — while a siren is placed at the target the moment the launch is confirmed:
 
 ```
-DMENukeBomber   -->   DMENukeBomb   -->   DMENukeBombEffect
-   (C130J plane)      (falling bomb)      (explosion + effects)
+DMENukeBomber   -->   DMENukeBomb   -+->   DMENukeExplosionEffect
+   (C130J plane)      (falling bomb)  |     (blast FX, deleted after 90 s)
+                                      |
+                                      +->   DMENukeBombEffect
+                                            (fallout zone, lives until the junk is cleared)
+
+DMENukeSiren  (spawned at the target on launch, deleted after 100 s)
 ```
 
 ---
@@ -38,9 +43,9 @@ Model: **C130J** (Expansion Vehicles). Inherits `HouseNoDestruct`.
 | Heading | straight line to target, fixed angle (no turns) |
 | Flight time | ~48 s (3000 m / 62.5 m/s) |
 
-**Drop logic (server):** each tick checks `distance to target <= RandomFloat(0, 5 m)`; on match it spawns `DMENukeBomb` 10 m below the bomber. The bomber then persists 20 s and is deleted. If the bomber leaves the map bounds (outside `0–15470`) it is deleted immediately.
+**Drop logic (server):** each tick compares the horizontal distance to the target against a fixed **5 m** release radius (`m_Radius = 5`); as a safety net the bomb is also released as soon as that distance starts growing again (overshoot). On release it spawns `DMENukeBomb` 10 m below the bomber. The bomber then persists 20 s and is deleted. If the bomber leaves the map bounds (outside `-10–15470`) it is deleted immediately.
 
-**Sound (client):** `dme_nuke_Bomberplane_SoundSet` (`bomberplane.ogg`) — looping engine sound attached to the object, started 500 ms after spawn via `PlaySoundSetLoop()`. Range 1200 m, volume 4.
+**Sound (client):** `dme_nuke_Bomberplane_SoundSet` (`bomberplane.ogg`) — looping engine sound attached to the object, started 500 ms after spawn via `PlaySoundSetLoop()`. Range 1200 m, shader volume 6.
 
 ---
 
@@ -56,15 +61,19 @@ Spawned by the bomber at `Bomber.Position - 10 m Y`. Inherits `House` (no visibl
 | Orientation | `-90 degree pitch` (straight down) |
 | Landing | `EOnLand()` fires after a fixed **23 s** timer (not ground contact) |
 
-**On landing:** the position is snapped to ground height `SurfaceY(x, z)`, `DMENukeBombEffect` is spawned there, all trees and bushes within a **250 m** radius are destroyed (`SetHealth(0)`), and the bomb deletes itself.
+**On landing:** the position is snapped to ground height `SurfaceY(x, z)`, the optional Terje radiation area is created, both `DMENukeBombEffect` (fallout zone) and `DMENukeExplosionEffect` (blast FX) are spawned there, every player within a **250 m** radius is killed (`SetHealth(0)`), and the bomb deletes itself.
 
-**Sound (client):** `dme_nuke_Whistle_SoundSet` (`bombwhistle.ogg`) — one-shot whistle started 8 s after the bomb spawns via `PlaySoundSet()`. Range 1500 m, volume 20.
+> Tree and bush destruction is **not** performed. `DestroyTrees()` still exists but is an intentional no-op — the `GetObjectsAtPosition` sweep it used to run caused crashes and was removed.
+
+**Sound (client):** `dme_nuke_Whistle_SoundSet` (`bombwhistle.ogg`) — one-shot whistle started 8 s after the bomb spawns via `PlaySoundSet()`. Range 1500 m, shader volume 7.
+
+**Countdown (server):** at the same 8 s mark the server broadcasts *"15 Sekunden bis zur Detonation!"* (German, as shipped) to all players.
 
 ---
 
-## Phase 3 — Explosion (`DMENukeBombEffect`)
+## Phase 3 — Explosion (`DMENukeExplosionEffect`)
 
-Spawned at ground height on the target. Inherits `HouseNoDestruct`. **Lifetime 90 s**, then deleted server-side.
+Spawned at ground height on the target. Inherits `HouseNoDestruct`. **Lifetime 90 s**, then deleted server-side. All of its work is client-side and starts **500 ms after the spawn** (`InitSound`), which is where sound, particles, post-processing and camera shake are kicked off together.
 
 ### Particles
 
@@ -72,13 +81,34 @@ Three particle effects fire in sequence at the explosion centre:
 
 | Order | Particle | File | Start | Behaviour |
 |-------|----------|------|-------|-----------|
-| 1 | `DME_RING` | `particles/ring.ptc` | immediate | shockwave ring, expands horizontally outward |
-| 2 | `DME_CHEMINE` | `particles/chemine.ptc` | immediate | fire / smoke column, rises vertically |
-| 3 | `DME_NUKEBOMB` | `particles/nukebomb.ptc` | **+5.2 s** | mushroom cloud, rises and expands |
+| 1 | `DME_RING` | `particles/ring.ptc` | **+0.5 s** | shockwave ring, expands horizontally outward |
+| 2 | `DME_CHEMINE` | `particles/chemine.ptc` | **+0.5 s** | fire / smoke column, rises vertically |
+| 3 | `DME_NUKEBOMB` | `particles/nukebomb.ptc` | **+5.7 s** (5.2 s after the ring/chemine) | mushroom cloud, rises and expands |
+
+### Post-processing (client)
+
+**Colorization** runs as a chain of three `CallLater` phases (not a repeating update), tinted orange RGB `(0.70, 0.23, 0.0)`:
+
+| Phase | Duration | EV | Effect |
+|-------|----------|----|--------|
+| Flash | 0–5 s | 2.0 | extreme bright flash, orange tint |
+| Glow | 5–80 s | 1.0 | fading afterglow |
+| Reset | after 80 s | 0.0 | all PP effects cleared |
+
+**Camera shake:** 60 shakes over 6 s (every 100 ms), effective intensity 1.0 — `SpawnCameraShake(1.0, 1.75, 4, 4)` (the raw intensity `5` is clamped to `1`).
+
+---
+
+## Phase 4 — Fallout zone (`DMENukeBombEffect`)
+
+Spawned at the same ground position as the explosion entity, but it is **not** on a timer — it is the persistent controller of the fallout zone and lives until the last junk pile has been shovelled away. Inherits `HouseNoDestruct`.
+
+- **Server:** on `EEInit` it spawns the radioactive junk and keeps the list; it also holds the reference to the Terje radiation area. When the last pile is mined it deletes the radiation area **and itself**.
+- **Client:** 90 s after the spawn (once the blast effects have dissipated) it starts the persistent fallout ambience — the looping `dme_nuke_FalloutZone_SoundSet` plus a ground-fog grid of `DME_NUKE_FOGNEW` emitters (500 m radius, one emitter every 25 m, 1.5 m above the surface).
 
 ### Fallout — Terje Radiation (optional)
 
-When **TerjeRadiation** is loaded, the detonation creates a `TerjeRadioactiveScriptableArea` at the impact point:
+When **TerjeRadiation** is loaded, the detonation creates a `TerjeRadioactiveScriptableArea` at the impact point (in `DMENukeBomb.EOnLand`, which then hands it to the fallout controller):
 
 - Radius **600 m** (`InnerRadius = 200`, `OuterRadius = 600` — full power inside 200 m, fading to 0 at 600 m)
 - Power **5**
@@ -88,32 +118,23 @@ The area is only created at explosion time, not on bomb spawn.
 
 ### Radioactive junk
 
-The detonation spawns **`JunkAmount` × `psyerns_waste_pile`** objects (configurable, default **20** — see [Configuration](#configuration--nuke_configjson)) scattered 2–25 m around the impact with a minimum 4 m separation between piles. Each is removed with a **shovel** (`FieldShovel` / `Shovel`) via a continuous action of **45 s per object**; on completion the junk object is deleted.
-
-### Post-processing (client)
-
-**Colorization** runs in two phases, updated every 500 ms, tinted orange RGB `(0.70, 0.23, 0.0)`:
-
-| Phase | Duration | EV | Effect |
-|-------|----------|----|--------|
-| Flash | 0–5 s | 2.0 | extreme bright flash, orange tint |
-| Glow | 5–80 s | 1.0 | fading afterglow |
-| Reset | after 80 s | 0.0 | all PP effects cleared |
-
-**Camera shake:** 60 shakes over 6 s (every 100 ms), effective intensity 1.0 — `SpawnCameraShake(1.0, 1.75, 4, 4)`.
+The detonation spawns **`JunkAmount` × `psyerns_waste_pile`** objects (configurable, default **20** — see [Configuration](#configuration--nuke_configjson)) scattered 2–25 m around the impact with a minimum 4 m separation between piles. Each is removed with a **shovel** (`FieldShovel` / `Shovel`) via a continuous action of **45 s per object**; on completion the junk object is deleted. Clearing the **last** pile removes the radiation area and the fallout controller with it.
 
 ---
 
 ## Sound Reference
 
+Ranges and volumes below are the `CfgSoundShaders` values.
+
 | Phase | SoundSet | File | Start | Range | Vol | Type |
 |-------|----------|------|-------|------:|----:|------|
-| Bomber | `dme_nuke_Bomberplane_SoundSet` | `bomberplane.ogg` | spawn +0.5 s | 1200 m | 4 | loop |
-| Bomb | `dme_nuke_Whistle_SoundSet` | `bombwhistle.ogg` | spawn +8 s | 1500 m | 20 | one-shot |
-| Explosion | `dme_nuke_NukeBomb_SoundSet` | `nukeexplosion.ogg` | immediate | 3500 m | 20 | loop* |
-| Siren | `dme_nuke_Siren_SoundSet` | `sirenloopmono.ogg` | — | 2500 m | 0.6 | (defined, currently unused) |
+| Bomber | `dme_nuke_Bomberplane_SoundSet` | `bomberplane.ogg` | spawn +0.5 s | 1200 m | 6.0 | loop |
+| Siren | `dme_nuke_Siren_SoundSet` | `sirenloopmono.ogg` | launch +15 ms | 2500 m | 2.6 | loop (siren entity deleted after 100 s) |
+| Bomb | `dme_nuke_Whistle_SoundSet` | `bombwhistle.ogg` | spawn +8 s | 1500 m | 7 | one-shot |
+| Explosion | `dme_nuke_NukeBomb_SoundSet` | `nukeexplosion.ogg` | spawn +0.5 s | 3500 m | 7.0 | loop* |
+| Fallout | `dme_nuke_FalloutZone_SoundSet` | `falloutzone.ogg` | detonation +90 s | 550 m | 1.0 | loop (until the zone is cleared) |
 
-> \* The explosion uses `PlaySoundSetLoop` with `SetSoundLoop(false)` — it plays once and stops. The `Siren` SoundSet is defined in config but is not currently wired into the sequence; the audible warning during the strike is the bomber engine loop followed by the bomb whistle.
+> \* The explosion uses `PlaySoundSetLoop` with `SetSoundLoop(false)` — it plays once and stops. The siren **is** wired in: `DMENukeSiren` is spawned at the target position the moment a launch is confirmed, so the audible warning is the siren at the target plus the approaching bomber engine loop, followed by the bomb whistle.
 
 ---
 
@@ -121,14 +142,19 @@ The detonation spawns **`JunkAmount` × `psyerns_waste_pile`** objects (configur
 
 ```
 t = 0 s      Bomber spawns 3000 m out, flies toward target   (engine loop)
+             Siren spawns at the target                      (siren loop)
 t ~ 48 s     Bomber reaches target, drops bomb               (bomb falls -20 m/s)
-t ~ 56 s     Bomb whistle starts (8 s after bomb spawn)
-t ~ 71 s     Bomb "lands" (23 s timer) -> DMENukeBombEffect spawns
-             Ring + Chemine particles, explosion sound,
+t ~ 56 s     Bomb whistle starts + "15 seconds" broadcast    (8 s after bomb spawn)
+t ~ 71 s     Bomb "lands" (23 s timer) -> DMENukeExplosionEffect
+             + DMENukeBombEffect spawn, players within 250 m die
+t ~ 71.5 s   Ring + Chemine particles, explosion sound,
              camera shake (6 s), PP flash phase (5 s)
-t ~ 76 s     Mushroom cloud starts (5.2 s after detonation), PP glow phase
-t ~ 151 s    PP effects reset (80 s after detonation)
-t ~ 161 s    All particles stopped, effect entity deleted (90 s after detonation)
+t ~ 76.5 s   Mushroom cloud starts (5.2 s later), PP glow phase
+t ~ 100 s    Siren entity deleted (100 s after launch)
+t ~ 151.5 s  PP effects reset (80 s after the effect start)
+t ~ 161 s    Blast particles stopped, DMENukeExplosionEffect deleted (90 s)
+             DMENukeBombEffect switches on the fallout fog + ambience
+             and stays until the last junk pile is shovelled away
 ```
 
 ---
@@ -141,18 +167,21 @@ The mod follows standard DayZ layering (`3_Game` / `4_World` / `5_Mission`) and 
 DME_Nuke/
   config.cpp                        CfgVehicles, CfgSoundShaders, CfgSoundSets
   particles/                        ring.ptc, chemine.ptc, nukebomb.ptc, ...
-  sounds/                           bomberplane.ogg, bombwhistle.ogg, nukeexplosion.ogg, sirenloopmono.ogg
+  sounds/                           bomberplane.ogg, bombwhistle.ogg, nukeexplosion.ogg,
+                                    sirenloopmono.ogg, falloutzone.ogg
   scripts/
-    3_Game/DME_Nuke_ParticleList.c  particle registration (RING, CHEMINE, NUKEBOMB)
+    3_Game/DME_Nuke_ParticleList.c  particle registration (RING, CHEMINE, NUKEBOMB, fog/ash/...)
     4_World/Config/DMENukeConfig.c   nuke_config.json loader (targets, JunkAmount, control center)
-    4_World/Entities/NukeBomb/       DMENukeBomber.c, DMENukeBomb.c, DMENukeBombEffect.c
+    4_World/Entities/NukeBomb/       DMENukeBomber.c, DMENukeBomb.c, DMENukeBombEffect.c,
+                                     DMENukeExplosionEffect.c, DMENukeSiren.c
+    4_World/.../Actions/             ActionDME_MineRadioactiveJunk.c (45 s shovel action)
     5_Mission/Persistence/           DMENukeState.c, DMENukePersistenceSpawner.c (nuke_state.json)
 ```
 
 Setup requirements:
 
-- **`config.cpp`** defines `CfgPatches` / `CfgMods` (loading the three script layers), `CfgVehicles` for the entity classes, and `CfgSoundShaders` / `CfgSoundSets` for the four SoundSets.
-- **`ParticleList`** is extended (`modded class ParticleList`) to register `RING`, `CHEMINE` and `NUKEBOMB` from `DME_Nuke/particles/` before they are played.
+- **`config.cpp`** defines `CfgPatches` / `CfgMods` (loading the three script layers), `CfgVehicles` for the entity classes, and `CfgSoundShaders` / `CfgSoundSets` for the five SoundSets. `requiredAddons[]` is `DZ_Data`, `DZ_Scripts`, `DME_War`, `DayZExpansion_Vehicles_Data` — the bomber uses the Expansion C130J model, so **DME_Nuke is not standalone**.
+- **`ParticleList`** is extended (`modded class ParticleList`) to register `RING`, `CHEMINE` and `NUKEBOMB` — plus the fallout particles (`DME_NUKE_FOGNEW`, `DME_NUKE_ASH`, …) — from `DME_Nuke/particles/` before they are played.
 - **Client / server split:** object spawning and deletion (bomber, bomb, effect, junk, fallout area) run on the server only; particles, post-process and camera shake run on the client.
 - **Path style:** config paths use single backslashes (e.g. `DME_Nuke\sounds\bomberplane`), `requiredVersion = 0.1`.
 - The core timings (23 s fall, 5.2 s mushroom delay, 90 s cleanup) are fixed in code.

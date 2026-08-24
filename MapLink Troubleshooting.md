@@ -12,7 +12,7 @@ Symptoms → causes, roughly in the order they occur in practice. Logs first: se
 ## Terminal shows no action
 
 - Player is not within range: **20 m** of the `DepaturePoints.Position` for `Hive_Terminal`, **0.7 m** of the exact object for any other `TerminalType`.
-- `TerminalType` doesn't match the object's class name, or the entry's `ServerName` isn't this server's ID.
+- For a non-`Hive_Terminal` point: `TerminalType` doesn't match the object's class name exactly. (`DepaturePoints[].ServerName` is *not* checked by any code path — a wrong value there is not the cause.)
 - Config never arrived from the API (see next point) — with no departure points, the action condition never passes.
 
 ## Players spawn fresh instead of transferring
@@ -23,7 +23,7 @@ Check the log around the join — the answer is almost always one of:
 - `Empty Response` (DME_API_EMPTY) — no snapshot exists for that player yet (first join of the hive). Normal.
 - **ServerID mismatch** — snapshot says server `X`, but this server's ID differs from every config entry. Verify the three-way match described in [[MapLink Setup]].
 - Snapshot is **dead or unconscious** — by design those spawn fresh (and are bounced to the `RespawnServer` if configured).
-- Player had **< 60 s playtime** on the source server (fresh-spawn cleanup) — by design.
+- Player had **60 s playtime or less** on the source server (fresh-spawn cleanup, `MAPLINK_BODYCLEANUPTIME`) — by design.
 - `Server isn't set up to receive this arrival point(...)` — the destination server has no `SpawnPoints` entry (with its own `ServerName`) under that arrival point; player is bounced back to the source server.
 
 ## Destination shows "Offline" although the server runs
@@ -40,7 +40,7 @@ Check the log around the join — the answer is almost always one of:
 ## Stuck in protection / no weapon raise
 
 - Arrival protection is still running — the countdown overlay shows the remaining time; it clears itself (`ProtectionTime` per spawn point).
-- If it never clears, check whether an admin/safezone tool holds god mode — MapLink deliberately refuses to remove god mode while VPP/ZomBerry godmode or a Trader/TraderPlus safezone is active.
+- If the overlay is gone and weapons work again but the player still cannot be hurt, an admin/safezone tool holds god mode: `RemoveProtectionSafe()` deliberately skips `SetAllowDamage(true)` while VPP/ZomBerry godmode or a Trader/TraderPlus safezone is active.
 
 ## Redirect lands on the wrong server / bounce loop
 

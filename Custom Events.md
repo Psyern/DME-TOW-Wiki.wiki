@@ -7,7 +7,7 @@
 | **Zombie Waves** (ZedWave) | "System starten" action on a `psyerns_computer` → difficulty select UI | `zombie_wave_config.json`, `zeds.json` |
 | **Overload Countdown** | "Overload Countdown starten" action on a `psyerns_computer_oc` → difficulty select UI | `overload_config.json`, `overload_difficulties.json` |
 | **CodeBreaker** | "CodeBreaker starten" action on a `psyerns_codebreaker_module` | `codebreaker.json` |
-| **Heli Event** | Automatic — server tick, spawn-chance roll per POI | `heli_config.json` |
+| **Heli Event** | "Helicopter anfordern" action on a `DME_HeliCallStation` radio; optionally automatic (server tick, spawn-chance roll per POI) when `AutoSpawn = 1` | `heli_config.json` |
 
 All rewards for all four events come from the shared **`EventLootRewards.json`** preset pool.
 
@@ -37,7 +37,14 @@ Registered at startup only if `Enabled = 1`; the starter computer (`psyerns_comp
 A Mastermind-style PIN minigame on up to two placed modules (`Modul1` / `Modul2`). The server generates a 4-digit PIN with unique digits; each guess returns GREEN / WHITE / BLACK markers. `MaxAttempts` guesses per session; solving spawns a reward crate at the module's `RewardPos` (the crate persists until the next session starts on that module). Per-player cooldown (`Cooldown`, default 24 h) is persisted to `codebreaker_cooldowns.json`.
 
 ### Heli Event
-The manager ticks every 60 s. For each `HeliSpawns` entry whose POI cooldown has expired it rolls `SpawnChance`; on success an AI-controlled MH6 patrols the POI, engages players (gatling, explosion attacks, bombing-run phase) and must be shot down. The crash spawns a wreck and a reward crate (crate persists until the next heli spawns at that POI; wreck despawns after 600 s). `Difficulty` maps to a loot tier: 1 → Easy, 2 → Normal, 3/4 → Hard.
+Two ways to start it, controlled by the root `AutoSpawn` flag:
+
+- **Player call (default, `AutoSpawn = 0`).** At startup the manager spawns one `DME_HeliCallStation` radio per `HeliSpawns` entry that has a non-zero `CallPos` (reusing an existing station within 3 m). Players channel the 3 s hold action **"Helicopter anfordern"** on it; the server then re-checks the POI cooldown, whether a heli is already active, and the personal cooldown in `DME_HeliEvent_Manager.TryTriggerEvent`. `SpawnChance` is **not** rolled on this path. Two entries whose `CallPos` are closer than 3 m share a station — the second POI is skipped with an error in the log.
+- **Automatic (`AutoSpawn = 1`).** The manager ticks every 60 s and, for each entry whose POI cooldown has expired, rolls `SpawnChance`.
+
+If `AutoSpawn` is `0` **and** no `CallPos` is configured, the event can never start — the manager logs a warning at startup.
+
+Once started, an AI-controlled MH6 patrols the POI (radius 325 m, altitude 50–90 m), engages players (gatling, explosion attacks, bombing-run phase) and must be shot down. The crash spawns a wreck and a reward crate (crate persists until the next heli spawns at that POI; wreck despawns after 600 s). `Difficulty` maps to a loot tier: 1 → Easy, 2 → Normal, 3/4 → Hard.
 
 ---
 
@@ -220,8 +227,9 @@ Per module:
 
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
-| `ConfigVersion` | int | `3` | Schema version (repaired up to 3). |
+| `ConfigVersion` | int | `4` | Schema version (anything below 4 is repaired up to 4). |
 | `DebugMode` | int | `0` | `1` enables verbose heli debug behavior; anything else is reset to 0. |
+| `AutoSpawn` | int | `0` | `1` = the manager keeps rolling `SpawnChance` on its 60 s tick. `0` = the event only starts when a player calls it in at a radio station. Any other value is repaired to `0`. |
 | `HeliSpawns` | array | 2 example entries | One entry per patrol POI. |
 
 Per spawn entry:
@@ -229,9 +237,11 @@ Per spawn entry:
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
 | `POI_Pos` | float[3] | example coords | Patrol center. The heli orbits this point (radius 325 m, altitude 50–90 m). |
+| `CallPos` | float[3] | `[0,0,0]` | Where the `DME_HeliCallStation` radio for this POI is placed. `[0,0,0]` = no station for this POI. Keep stations at least 3 m apart. |
+| `CallRotation` | float[3] | `[0,0,0]` | Orientation of that radio station. |
 | `RewardID` | string | `"Knight"` | Loot preset in `EventLootRewards.json` (empty is repaired to `"Knight"`). |
 | `Difficulty` | int | `1` | `1` Easy, `2` Middle, `3` Hard, `4` Very Hard (out-of-range repaired to 1). Loot tier mapping: 1→Easy, 2→Normal, 3/4→Hard. |
-| `SpawnChance` | float | `0.5` | Roll per manager tick (60 s) once the POI is off cooldown; out of 0–1 repaired to 0.5. |
+| `SpawnChance` | float | `0.5` | Roll per manager tick (60 s) once the POI is off cooldown — **only evaluated when `AutoSpawn = 1`**; out of 0–1 repaired to 0.5. |
 | `Cooldown` | int | `1800` | Seconds after a heli is destroyed before this POI may roll again. |
 | `PlayerCooldown` | int | `3600` | Per-player reward lock in seconds. |
 | `Lifetime` | float | `14400.0` | Max patrol lifetime in seconds before the heli despawns (4 h). |
@@ -252,17 +262,18 @@ Written automatically next to the configs; safe to delete only if you want to re
 
 ## Admin Notes
 
-- **There are no admin chat commands** to force-start events. ZedWave, Overload and CodeBreaker are started in-world through their terminal actions; the Heli Event is timer/chance driven. The only chat command is the player-facing `/code <digits>` used to submit the ZedWave code (equivalent to the alert-terminal UI).
-- **Disable an event:** Overload has a real switch (`Enabled: 0` in `overload_config.json`). The others are disabled implicitly: ZedWave — remove all zones (note the repair pass re-creates a default `Zone1` with `[0,0,0]` positions, which stays inert); CodeBreaker — leave both `ModulePos` at `[0,0,0]`; Heli Event — empty the `HeliSpawns` array or set `SpawnChance: 0.0`.
+- **There are no admin chat commands** to force-start events. All four are started in-world through their actions — ZedWave, Overload and CodeBreaker at their terminals, the Heli Event at its radio station (or by the `AutoSpawn` timer). The only chat command is the player-facing `/code <digits>` used to submit the ZedWave code (equivalent to the alert-terminal UI).
+- **Disable an event:** Overload has a real switch (`Enabled: 0` in `overload_config.json`). The others are disabled implicitly: ZedWave — remove all zones (note the repair pass re-creates a default `Zone1` with `[0,0,0]` positions, which stays inert); CodeBreaker — leave both `ModulePos` at `[0,0,0]`; Heli Event — empty the `HeliSpawns` array, or leave `AutoSpawn` at `0` and every `CallPos` at `[0,0,0]` (setting `SpawnChance: 0.0` alone no longer disables it, because the radio-station path ignores `SpawnChance`).
 - **Reset a player cooldown:** stop the server and remove the player's entry from the corresponding `*_cooldowns.json`.
 - Server messages and action prompts are currently **German** ("System starten", "Sicherung einsetzen", "/code", mission chat messages).
 
-## Live-config notes (test server, 2026-07)
+## Live-config notes (test server, 2026-08)
 
-The live files under `PsysEvents/` match the code's config classes **key-for-key** — no unknown or missing fields. They are the untouched auto-generated defaults, which means:
+Snapshot of the files actually on the test server under `$profile:DeadmansEcho/PsysEvents/`. They are no longer the auto-generated defaults:
 
-- All placement vectors (`ModulePos`, `CorePos`, `MainObjectivePos`, objectives, reward positions) are still `[0,0,0]` — ZedWave, Overload and CodeBreaker are effectively **not placed** yet.
-- `heli_config.json` entry 2 uses `RewardID: "Warlord"`, but the live `EventLootRewards.json` only defines the `"Knight"` preset — that heli currently drops **no loot**. Either add a `"Warlord"` preset or change the `RewardID`.
-- `EventLootRewards.json` has only the default `"Knight"` preset; all events therefore share the same loot table.
+- `EventLootRewards.json` is at `Version 3` and defines **seven** presets: `zombie_wave_easy`, `zombie_wave_normal`, `zombie_wave_hard`, `overload_easy`, `overload_normal`, `overload_hard`, `Codebreaker`. The code's built-in default preset `"Knight"` is **not** present — so any `RewardID` still pointing at `"Knight"` (which is what the repair pass writes into an empty field) would yield **no loot**. Check every `RewardID` against this list.
+- Placements are set: ZedWave `Zone1` (objectives, alert terminal, reward crate, start computer), Overload `CorePos`/`RewardPos` with 8 fuse entries, and CodeBreaker `Modul1` (`RewardID: "Codebreaker"`). `Modul2` is still `[0,0,0]` and therefore not spawned.
+- `overload_config.json` has `Enabled: 0` — the Overload Countdown is currently switched off.
+- `heli_config.json` is still at `ConfigVersion 3` (pre-`AutoSpawn` schema) with three POIs, all at `SpawnChance: 0.0`, using `RewardID`s `zombie_wave_easy` / `zombie_wave_hard` / `overload_normal`. On the next server start it will be repaired up to version 4 and gain the `AutoSpawn` / `CallPos` / `CallRotation` keys — with `AutoSpawn` defaulting to `0` and no `CallPos` set, the Heli Event cannot start until at least one `CallPos` is filled in (or `AutoSpawn` is set to `1` together with a non-zero `SpawnChance`).
 
 **Related:** [[Home]] · [[Config Reference]] · [[Editing Configs]]

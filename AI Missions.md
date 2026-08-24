@@ -56,7 +56,7 @@ For general editing rules (backup, restart, JSON pitfalls) see [[Editing Configs
 | `Notification_Time` | Number (s) | `10` | How long notifications stay on screen. |
 | `Notification_Icon` | Text | `"Soldier"` | Expansion notification icon name. Empty falls back to `"Soldier"`. |
 | `Marker3D_LB_Path` | Text | `"LBmaster_Groups\\gui\\icons\\player.paa"` | Marker icon file path — **only used with LBmaster Groups**. |
-| `Markers_Icon` | Text | `""` | Marker icon name. Empty = default (`"Soldier"` on Expansion Navigation, LB player icon on LBmaster). |
+| `Markers_Icon` | Text | `""` | Marker icon name — **Expansion Navigation only** (empty = `"Soldier"`). The LBmaster branch takes its icon from `Marker3D_LB_Path` and ignores this field. |
 | `Markers_Show2D` | Bool (0/1) | `1` | Show the marker on the map. |
 | `Markers_Show3D` | Bool (0/1) | `0` | Show the marker in the 3D world. |
 | `Markers_ColourAlpha` | Number | `255` | Marker colour (ARGB). Each channel is clamped to `0`–`255` at runtime. |
@@ -77,8 +77,8 @@ For general editing rules (backup, restart, JSON pitfalls) see [[Editing Configs
 |-------|------|-------------------|--------------|
 | `Name` | Text | `"NWAF Runway"` | Mission name — shown in notifications via `%1`. **Must not be empty**, otherwise the mission can never start. |
 | `Position` | `[x, y, z]` | — | Mission center: AI spawn point (±5 m jitter) and reward spawn position. |
-| `Bots_Count_Minimum` | Number | `5` | Squad size is rolled between minimum and maximum once at mission start. |
-| `Bots_Count_Maximum` | Number | `8` | |
+| `Bots_Count_Minimum` | Number | `5` | Squad size is rolled once at mission start. |
+| `Bots_Count_Maximum` | Number | `8` | **Exclusive upper bound.** The roll is `Math.RandomInt(min, max)`, and DayZ's `RandomInt` excludes `max` — `5` / `8` yields 5, 6 or 7 bots, never 8. Add 1 if you want the maximum to be reachable. |
 | `Bots_Expansion_Loadout` | Text | `""` | Name of an **Expansion AI loadout** (`$profile:ExpansionMod/Loadouts/<name>.json`). If set and successfully applied, it **replaces** the built-in `Loadouts` dressing below. |
 | `Bots_Loadout_ID` | Number | `1` | Which built-in loadout pool to use — matched against `Loadout_ID` in the `Loadouts` `Weapons`/`Armour`/`Headgear` entries. |
 | `Bots_Range` | Number (m) | `800` | AI threat/engagement distance and sniper-prone threshold. Also used for the start check: no player may be within `Bots_Range + 200` m. |

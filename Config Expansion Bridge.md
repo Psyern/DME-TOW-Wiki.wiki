@@ -68,6 +68,7 @@ Anything you do **not** write a rule for is **not** restricted. You only list wh
 - **Location:** `$profile:DeadmansEcho/War/ExpBridge/ExpBridgeSettings.json`
 - **Class:** `DMEW_ExpBridgeSettingsData` (`DME_War/scripts/4_World/ExpBridge/DMEW_ExpBridgeSettings.c`)
 - **Purpose:** One global option for the bridge.
+- **Hot-reload:** Yes — supports server-side reload; otherwise restart (see [[Server Setup]]).
 
 | Field | What it does | Type | Default | Values | Example |
 |-------|--------------|------|---------|--------|---------|
@@ -202,7 +203,7 @@ Anything you do **not** write a rule for is **not** restricted. You only list wh
 - **Purpose:** Locks a **whole trader** behind a faction/rank — a player who fails the check cannot use that trader at all.
 - **Hot-reload:** Yes — supports server-side reload; otherwise restart (see [[Server Setup]]).
 
-**`TraderKey` is a key string that identifies the trader.** It is matched case-insensitively against the key the trader integration supplies for each trader. The default file ships one example, `"BitcoinTrader"`. Which exact key string corresponds to which trader on your server depends on your trader setup — confirm the key you need against your live trader configuration *(siehe Live-Datei)*.
+**`TraderKey` is the file name of the trader's Expansion market-trader JSON, without the `.json` extension.** Those files live in `$profile:ExpansionMod/Traders/` — so `Waffen_West.json` becomes the key `"Waffen_West"`, and the shipped example `"BitcoinTrader"` refers to `BitcoinTrader.json`. Matching is case-insensitive. To find the key you need, simply look at the file names in your `$profile:ExpansionMod/Traders/` folder.
 
 ### Top level
 
@@ -215,7 +216,7 @@ Anything you do **not** write a rule for is **not** restricted. You only list wh
 
 | Sub-field | What it does | Type | Default | Values | Example |
 |-----------|--------------|------|---------|--------|---------|
-| `TraderKey` | The trader's key string. | text | `""` | your trader's key | `"BitcoinTrader"` |
+| `TraderKey` | The trader JSON's file name without `.json`. | text | `""` | any file name from `$profile:ExpansionMod/Traders/` | `"BitcoinTrader"` |
 | `RequiredFaction` | Faction the player must be. Empty = any. | text | `""` | `"EAST"`, `"WEST"`, `""` | `"WEST"` |
 | `MinRank` | Minimum rank (0–6). | int | `0` | `0`–`6` | `4` |
 
@@ -225,7 +226,7 @@ Anything you do **not** write a rule for is **not** restricted. You only list wh
 |------|---------|
 | Lock a trader to WEST, rank 4+ (Veteran) | Add a rule: `TraderKey` your key, `RequiredFaction` `"WEST"`, `MinRank` `4` |
 | Make a trader faction-only (any rank) | Set `RequiredFaction` and leave `MinRank` at `0` |
-| Find the right `TraderKey` | Check your live `traderkey.json` / trader setup *(siehe Live-Datei)* |
+| Find the right `TraderKey` | List `$profile:ExpansionMod/Traders/` and take the file name without `.json` |
 | Disable all trader locks | Set `Enabled` to `0` |
 
 **Complete example (`traderkey.json`):**
@@ -235,7 +236,7 @@ Anything you do **not** write a rule for is **not** restricted. You only list wh
     "Enabled": 1,                          ← 1 = trader rules active, 0 = off
     "Rules": [
         {
-            "TraderKey": "BitcoinTrader",  ← key that identifies the trader
+            "TraderKey": "BitcoinTrader",  ← name of BitcoinTrader.json in $profile:ExpansionMod/Traders/
             "RequiredFaction": "WEST",     ← only WEST players
             "MinRank": 4                   ← rank 4+ (Veteran)   (no comma after last field)
         }

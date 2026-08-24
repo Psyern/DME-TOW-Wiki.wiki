@@ -14,7 +14,7 @@ Beginner-friendly, field-by-field guides — each with what every setting does, 
 | [[Config Zones and Objectives]] | `POIs.json`, `Warzone.json` / `dme_warzones.json` |
 | [[Config AI]] | `AI.json`, `ai_backup.json`, `ai_ranks.json` |
 | [[Config Loot and Crates]] | `Crates.json`, `LootPresets.json` |
-| [[Config Boss]] | `Boss/boss_config.json`, `Boss/LootRewards.json`, `Boss/DMEBossRewards.json` |
+| [[Config Boss]] | `Boss/boss_config.json`, `Boss/LootRewards.json`, `Boss/BossSpawnLocation.json` |
 | [[Config UI and Notifications]] | `UI.json`, `DME_Tags.json`, `war_webhook.json`, `teleport_config.json` |
 | [[Config Expansion Bridge]] | `ExpBridge/*.json` (market/quest integration) |
 | [[Config Sub-Mods]] | Secure Container, Startscreen, Virtual Storage settings |
@@ -75,12 +75,13 @@ The tables below are a quick lookup: which file does what, and where its detaile
 
 | File | Purpose | System |
 |------|---------|--------|
-| `Boss/boss_config.json` | Boss mission definitions (HP, loadouts, accuracy, damage multipliers, per-hit cap, waypoints, tree position, `CallRadius`, `Boss_Call_Cooldown_Per_Player_Seconds`) | [[Boss System]] |
-| `Boss/LootRewards.json` | Boss reward-crate presets (weighted-random / guaranteed loot) | [[Boss System]] |
-| `Boss/DMEBossRewards.json` | Boss-Tree menu loot **preview** items (6 class names per boss, shown as 3D previews) | [[Boss System]] |
+| `Boss/boss_config.json` | Boss mission definitions (HP, loadouts, accuracy, damage multipliers, per-hit cap, waypoints, tree position, `CallRadius`, `Boss_Call_Cooldown_Per_Player_Seconds`, and the beacon fields `SummonObjectClass` / `SummonWarningSeconds` / `SummonApproachDistance` / `SummonBroadcastRadius`) | [[Boss System]] |
+| `Boss/BossSpawnLocation.json` | Altar summon points — per `SpawnID`: the `BossName`, the `Altar` block (class name, position, orientation), the `RequiredFigure` and the `BossSpawnArea`. Auto-created as an 11-entry template with all positions at `0 0 0`, so it is **not** usable until you fill them in | [[Boss Figures]] |
+| `Boss/LootRewards.json` | Boss rewards, schema **Version 2**: one `Rewards[]` entry per `BossClass` with `MinDrops`, `MaxDrops`, `AllowDuplicates`, `GuaranteedItems` and a weighted `Items[{ClassName, Weight}]` pool. Single source for both the reward crate and the Boss-Tree menu preview | [[Boss System]] |
 | `Boss/boss_cooldown.json` | Boss cooldown state | [[Boss Call and Spawn]] |
+| `Boss/boss_live.json` | Live boss status sidecar for external tools — do not edit | [[Config State Files]] |
 
-> Boss Call radius and cooldown fields (`CallRadius`, `BossWaypointsPoints`, `Boss_Call_Cooldown_Per_Player_Seconds`) live inside `boss_config.json` — the on-demand summon mechanic is documented in [[Boss Call and Spawn]].
+> Boss Call radius and cooldown fields (`CallRadius`, `BossWaypointsPoints`, `Boss_Call_Cooldown_Per_Player_Seconds`) live inside `boss_config.json` — the on-demand summon mechanic is documented in [[Boss Call and Spawn]]. The beacon variant (a world object with a hold action, a pre-warning delay and the boss walking in) is configured per boss through the `Summon*` fields of the same file.
 
 ## Expansion Integration
 
@@ -106,7 +107,7 @@ The tables below are a quick lookup: which file does what, and where its detaile
 |---------|---------|--------|
 | `DeadmansEcho/AIMission/MainConfig.json` | Dynamic AI missions — settings, missions, loadouts, rewards, loot (auto-migrates from legacy `$profile:/AIMissions/`) | [[AI Missions]] |
 | `DeadmansEcho/dme_creep*.json` (7 files) + `dme_weather_warning.json` | CreepV2 sound system — zones, actions, buildings, proximity, random-player, time-of-day, weather, admins | [[CreepV2]] |
-| `DeadmansEcho/PsysEvents/*.json` (7 files + 2 cooldown states) | Custom Events — Zombie Waves, Overload, CodeBreaker, Heli Event | [[Custom Events]] |
+| `DeadmansEcho/PsysEvents/*.json` (7 files + 3 cooldown states) | Custom Events — Zombie Waves, Overload, CodeBreaker, Heli Event | [[Custom Events]] |
 | `DeadmansEcho/TeleportOverhaul/*.json` (4 files) | F2 teleport menu, world teleports, preload, prohibited zones — **not** the same file as `War/teleport_config.json`! | [[Teleport Overhaul]] |
 | `PsysVoteSystem/Config.json` + `DeadmansEcho/Votes/` (state) | Vote reward system | [[Companion Mods]] |
 | `DeadmansEcho/PsyernsRadioShow/*.json` (2 files) | Radio stations + track lists | [[Companion Mods]] |
@@ -114,8 +115,9 @@ The tables below are a quick lookup: which file does what, and where its detaile
 
 ## Notes
 
-- Both boss config files and both boss loot files are **schema-versioned and auto-migrated** on load — never lower a `Version` field manually, and keep a backup before editing (see [[Boss System]] for the version history).
-- `LootPresets.json` is used **only for POI crates** (`Crates.json` maps POI types to its presets). Boss loot comes exclusively from `Boss/LootRewards.json`; `DMEBossRewards.json` (menu previews) is separate from `LootRewards.json` (actual crate loot).
+- The boss config files are **schema-versioned and auto-migrated** on load — never lower a `Version` field manually, and keep a backup before editing (see [[Boss System]] for the version history).
+- `LootPresets.json` is used **only for POI crates** (`Crates.json` maps POI types to its presets). Boss loot comes exclusively from `Boss/LootRewards.json`.
+- **`Boss/DMEBossRewards.json` no longer exists.** It was the old menu-preview file and is now only read once as a migration source: its entries are converted into the `Rewards[]` structure of `LootRewards.json`, the original is copied to `DMEBossRewards.json.migrated` and then deleted. An old preset-style `LootRewards.json` (with `Presets{}` instead of `Rewards[]`) is likewise set aside as `LootRewards.json.presets.bak`.
 - `teleport_config.json` is documented field-by-field in [[Config UI and Notifications]]. `roadblock_state.json` backs an auxiliary system without a dedicated wiki page; manage it from [[Server Setup]].
 - The [[Secure Container]] sub-mod uses a per-player `.dat` outside this tree — it is **not** JSON and is not listed here (path: `$profile:DME_Secure_Container/dmee_storage/profiles/<steam64>.dat`).
 

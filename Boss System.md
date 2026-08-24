@@ -12,11 +12,12 @@ Two independent managers run at the same time and share one spawner (`DMEBossSpa
 
 | Manager | Class | Trigger | Concurrency | Lifecycle |
 |---------|-------|---------|-------------|-----------|
-| **Periodic** | `DMEBossManager` | Server rotation, every `Boss_Time_Between` seconds | Capped by `Bosses_Max_Concurrent` (default 1) | Times out (LOSE) after `Boss_Time_Limit`, with an optional `Boss_Time_Extension_Limit` while combat is active |
-| **On-Demand (Boss Call)** | `DMEBossTreeCallManager` | Player summon from the Boss-Tree menu | Bypasses `Bosses_Max_Concurrent`; one instance per boss class | 10-minute despawn lock after damage (`COMBAT_LOCK_DURATION_SEC = 600`) |
+| **Periodic** | `DMEBossManager` | Server rotation, every `Boss_Time_Between` seconds | Exactly one mission at a time — the manager holds a single active squad | Times out (LOSE) after `Boss_Time_Limit`, with an optional `Boss_Time_Extension_Limit` while combat is active |
+| **On-Demand (Boss Call)** | `DMEBossTreeCallManager` | Player summon — beacon hold action or Boss-Tree menu button | Runs beside the periodic rotation; one live instance per boss class | 10-minute despawn lock after damage (`COMBAT_LOCK_DURATION_SEC = 600`) |
 
 - **Row-1 bosses** spawn periodically only — they are not callable.
 - **Row-2+ and Final** bosses are summoned on demand once unlocked. See [[Boss Call and Spawn]].
+- A third, config-gated entry point exists: an entry with `SpawnMode: "Altar"` is skipped by the periodic rotation (`DMEBossManager.FindRandomEnabledBoss`) and is summoned from a `DMEW_BossAltar` instead. The altar action spawns through the same on-demand manager (`DMEBossTreeCallManager.SpawnCalledBossAt`), so the squad joins the normal lifecycle. The altar system is built but **not** verified in-game — see [[Config Boss]].
 
 ### AI faction: Brawlers
 
@@ -42,13 +43,13 @@ The boss **nametag** is independent of the AI faction and still renders as EAST.
 
 ## Boss Config Schema (`Boss/boss_config.json`)
 
-Auto-created with a starter template on first server start; all fields are validated and back-filled with defaults on load, then the file is resaved. Top level: `Version`, `Settings` (only `Settings[0]` is used), and `Bosses[]` (one entry per boss, order irrelevant).
+Auto-created with a starter template on first server start; all fields are validated and back-filled with defaults on load, and the file is re-saved **only when a value actually changed or a schema migration ran** — not on every load. Top level: `Version` (current schema **9**), `Settings` (only `Settings[0]` is used), and `Bosses[]` (one entry per boss, order irrelevant).
 
 ### Key Global Settings (`Settings[0]`)
 
 | Field | Default | Purpose |
 |-------|--------:|---------|
-| `Bosses_Max_Concurrent` | 1 | Maximum active periodic boss missions at once. |
+| `Bosses_Max_Concurrent` | 1 | Read from the file but **never evaluated** — no spawn path looks at it. The periodic manager runs one mission at a time regardless. |
 | `Boss_Start_Delay` | 600 | Seconds between server start and first periodic spawn. |
 | `Boss_Time_Between` | 2700 | Seconds between a successful kill and the next spawn. |
 | `Boss_Time_Limit` | 2700 | Seconds after which a mission times out (LOSE). |
@@ -91,7 +92,8 @@ Tree fields (`TreeRow`, `TreeColumn`, `IsFinalBoss`, `TreeKillsRequired`, `TreeR
 
 > **Known defect, 2026-08-24 — the tree currently cannot progress at all.**
 >
-> `DMEBossTree_Manager.OnBossKilled()` returns early when `TreeRow <= 0`. In the live
+> `DMEBossTree_Manager.OnBossKilled()` returns early when `TreeRow <= 0` and the entry is
+> not the final boss. In the live
 > configuration all five row-1 bosses (Knight, Tagilla, Shturman, Glukhar, Birdeye) carry
 > `TreeRow = 0`, so their kills are never credited. Row 1 stays at 0/5, rows 2 and 3 never
 > unlock and the final boss is unreachable. Every server whose `boss_config.json` was created
@@ -164,7 +166,7 @@ One entry **per boss**, keyed by the boss's `BossNPCClass`. On a WIN a crate spa
 
 Suggested weight bands: consumable 50, ammo/magazine 30, attachment/gear 20, weapon 10, rare item 5.
 
-The crate class is **not** configured here: a boss with a loot whitelist gets the protected `DME_BossTreeChest`, everything else gets `ExpansionQuestSeaChest`.
+The crate class is **not** configured here — the server derives it from the loot-eligibility list. As soon as that list holds at least one player the crate is the protected `DME_BossTreeChest`; `ExpansionQuestSeaChest` is only used when the list is empty (no damage contributor was tracked at all). A non-tree boss puts *every* contributor on the list, so its crate is a protected chest too — just one that everyone who fought may open.
 
 **Automatic migration.** The old preview file `Boss/DMEBossRewards.json` (version 1, plain name lists) is converted to the v2 schema on the first server start: all entries are carried over with a uniform weight of 10 and a `2–4` drop range, the result is written to `LootRewards.json`, and the source file is kept as `DMEBossRewards.json.migrated`. If `LootRewards.json` still holds the old `Presets{}` structure it is backed up to `LootRewards.json.presets.bak` — preset contents are **not** converted, because presets are keyed by name and the new schema is keyed by boss. A balanced ready-made file for all 16 bosses ships as `DME_War/ExampleConfigs/LootRewards.json`; copy it in with the server stopped to replace the uniform migration values.
 
@@ -188,7 +190,7 @@ A full-screen progression menu opened with the **`UADMEBossTreeToggle`** keybind
 - **Boss detail page** — clicking a node opens a full-page view with portrait, difficulty skulls, description, and a 6-tile **loot preview** rendered with real 3D `ItemPreviewWidget`s, fed from `Boss/LootRewards.json` — the **same** file the crate is filled from, so the preview cannot drift apart from the real loot. Guaranteed items are listed first, followed by the weighted pool. Prev/next buttons page through all 16 bosses. A boss without an entry simply shows no preview.
 - **"Boss rufen" (Call) button** — shown on Row-2+/Final detail pages. It sends `DMEW_RPC_BOSS_CALL_REQUEST` to the server, which re-validates everything and answers with a notification. Full mechanic: [[Boss Call and Spawn]].
 
-> The Boss Call replaced an earlier PersonalRadio scroll-action approach (the DME radio item was never obtainable, so the action never appeared). Summoning is now entirely menu-driven. The separate [[AI Backup]] request still uses the PersonalRadio.
+> The Boss Call replaced an earlier PersonalRadio scroll-action approach (the DME radio item was never obtainable, so the action never appeared). The menu button is no longer the only way in: where a boss carries a `SummonObjectClass`, players summon it with a hold action on a `DMEW_BossBeacon` placed in the world, and the menu button is the fallback for bosses without one — see [[Boss Call and Spawn]]. The separate [[AI Backup]] request still uses the PersonalRadio.
 
 ---
 

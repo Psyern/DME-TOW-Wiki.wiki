@@ -1,6 +1,6 @@
 # Map-Link
 
-`DME_Map-Link` (mod name **MapLink**) is a cross-server transfer and fast-travel mod for the **Deadmans Echo** hive, maintained by **Psyern**. Players travel between the hive's servers through in-world departure terminals; their character data is carried across via the **Psyerns Framework** API (`DME_Api`), and travel is paid for through a configurable ticket / currency economy. It is based on the GPL-licensed MapLink by DaemonForge, further developed by Deadmans Echo (respawn-server selection, per-destination item blacklist, 1.29 modernization, re-target from daemonforge's UFramework onto Psyerns_Framework).
+`DME_Map-Link` (mod name **MapLink**) is a cross-server transfer and fast-travel mod for the **Deadmans Echo** hive, maintained by **Psyern**. Players travel between the hive's servers through in-world departure terminals; their character data is carried across via the **Psyerns Framework** API (`DME_Api`), and travel is paid for through a configurable ticket / currency economy. It is based on the AGPLv3-licensed MapLink by DaemonForge, further developed by Deadmans Echo (respawn-server selection, per-destination item blacklist, 1.29 modernization, re-target from daemonforge's UFramework onto Psyerns_Framework).
 
 ---
 
@@ -12,9 +12,9 @@
 
 | PBO | Adds |
 |-----|------|
-| `MapLinkTerjeCompatibility` | carries Terje player records (medicine/skills) across transfers via the `PlayerDataStore` |
-| `MapLinkDayZDogCompatibility` | DayZ-Dog `PlayerBase` hook so dog ownership survives a transfer |
-| `MapLinkExpansionHeliTerminal` | makes the Expansion UH-1H usable as a flying departure terminal |
+| `MapLinkTerjeCompatibility` | carries the Terje player records (`Profile` + `Stats`) across transfers via the `PlayerDataStore` |
+| `MapLinkDayZDogCompatibility` | DayZ-Dog `PlayerBase` hook so dog inventory/health survive a transfer (the dog is respawned next to the player on arrival) |
+| `MapLinkExpansionHeliTerminal` | adds dedicated indestructible UH-1H classes (`ExpansionUh1h_MapLink` + `_Resistance` / `_Civilian` / `_Medical` / `_Uber`, all `scope=1`) that serve as departure terminals — they cannot be entered or covered, and the rotors spin up while the menu is open |
 
 Each loads only alongside its target mod and is skipped otherwise.
 
@@ -37,8 +37,8 @@ Player data migrated via the `DME_Api` includes health zones, stats, modifiers, 
 The terminal is a static building entity, and travel points are defined in config:
 
 - **`Hive_Terminal`** — `HouseNoDestruct`, model `MapLink\data\hive_terminal.p3d`. Its script class (`Hive_Terminal extends BuildingSuper`) adds the scroll action `ActionMapLinkOpenOnTerminal` to open the menu. (`Hive_Terminal` and the static boat/plank/heli props ship as a separate `Hive_Statics` / `Hive_Assest` addon requiring only `DZ_Data`.)
-- **Departure points** (`MapLinkDepaturePoint`) — each has a `DisplayName`, `ServerName`, `TerminalType`, world `Position`, an optional safe-zone (`SafeZoneRadius` / `SafeZoneCoolDown`), and a list of reachable **arrival points**. A player must be within `MAX_DEPATUREPOINT_DISTANCE` (20 m) of a point to use it.
-- Actions `ActionOpenMapLinkMenu` and `MapLinkOpenOnAny` also drive opening the menu; GUI layouts include `TransferMenu`, `TransferPoint`, `DeparturePointWidget` and `UnderProtectionInfo`.
+- **Departure points** (`MapLinkDepaturePoint`) — each has a `DisplayName`, `ServerName`, `TerminalType`, world `Position`, the (currently unimplemented) safe-zone fields `SafeZoneRadius` / `SafeZoneCoolDown`, and a list of reachable **arrival points**. On a `Hive_Terminal` the player must be within `MAX_DEPATUREPOINT_DISTANCE` (20 m) of the point; on any other terminal type it is `MAX_DEPATUREPOINTANY_DISTANCE` (0.7 m).
+- Actions: `ActionMapLinkOpenOnTerminal` (added by `Hive_Terminal` itself) and `ActionMapLinkOpenOnAny` (added to the player, for every other configured `TerminalType`) both open the menu — both are labelled *"Open Departure Terminal"*. GUI layouts are `TransferMenu`, `TransferPoint` and `UnderProtectionInfo` (`DeparturePointWidget` is the script class that fills one `TransferPoint` row).
 
 ---
 
@@ -48,18 +48,21 @@ Each **arrival point reference** (`MapLinkArrivalPointsRef`) carries a `Cost` an
 
 | Currency | ID | Pays with |
 |----------|----|-----------|
-| **Rubles** | 0 | `MoneyRuble100 / 50 / 25 / 10 / 5 / 1` (ruined bills allowed) |
+| **Rubles** | 0 | `MoneyRuble100 / 50 / 25 / 10 / 5 / 1` |
 | **Tickets** | 1 | per-map paper ticket items, each worth 1 |
 
-The per-map ticket items are `Paper`-derived inventory items (`Ticket_base` "Blank Ticket" + `Chernarus_Ticket`, `Livonia_Ticket`, `Namalsk_Ticket`, `Chiemsee_Ticket`, `DeerIsle_Ticket`, `Essker_Ticket`, `Utes_Ticket`, `SwansIsland_Ticket`), each with its own map texture. This lets an operator price travel either in money or in destination-specific tickets.
+> The `CanUseRuinedBills` flag is read from the config but never handed to the framework — `MapLinkConfig` registers a currency with its name and item values only, so the framework's default applies and **ruined items always count** for every currency.
+
+The per-map ticket items are `Paper`-derived inventory items (`Ticket_base` "Blank Ticket" + `Chernarus_Ticket`, `Livonia_Ticket`, `Namalsk_Ticket`, `Chiemsee_Ticket`, `DeerIsle_Ticket`, `Essker_Ticket`, `Utes_Ticket`, `SwansIsland_Ticket`), each with its own map texture. The shipped default Tickets currency lists all of them except `SwansIsland_Ticket` — add it yourself if you use Swans Island. This lets an operator price travel either in money or in destination-specific tickets.
 
 ---
 
 ## Transfer Flow
 
 ```
-Open terminal menu  ->  pick destination  ->  pay Cost in accepted currency
+Open terminal menu  ->  pick destination  ->  TransitionWaitTime countdown
    ->  item-blacklist check for the target server
+   ->  pay Cost in accepted currency
    ->  player data serialized + sent via DME_Api
    ->  MAPLINK_REDIRECTKICKED RPC (target Name / IP / Port / Password) to the client
    ->  client reconnects to the destination server
@@ -73,7 +76,7 @@ Open terminal menu  ->  pick destination  ->  pay Cost in accepted currency
 
 ## Per-Destination Item Blacklist
 
-Each server entry (`UServerData`) carries an `ItemBlacklist`. Before a transfer the player's inventory is enumerated (`FindFirstBlacklistedItem`) and travel is denied (`MAPLINK_BLACKLISTDENIED`) if any carried item matches. Matching is by **partial name** (`Contains`) **or class inheritance** (`IsKindOf`), so a whole class hierarchy can be blocked with one pattern.
+Each server entry (`UServerData`) carries an `ItemBlacklist`. Before a transfer the player's inventory is enumerated (`FindFirstBlacklistedItem`) and travel is denied if any carried item matches; the player gets a "Transfer Blocked" notification naming the item (sent via `MLNotification` / `MAPLINK_NOTIFICATION` — the reserved `MAPLINK_BLACKLISTDENIED` id is currently unused). Matching is by **partial name** (`Contains`) **or class inheritance** (`IsKindOf`), so a whole class hierarchy can be blocked with one pattern.
 
 ---
 
@@ -82,7 +85,7 @@ Each server entry (`UServerData`) carries an `ItemBlacklist`. Before a transfer 
 On death/respawn a menu lets the player choose the hive server to respawn on:
 
 - GUI: `RespawnMenu` / `RespawnServerEntry` layouts, driven by `RespawnServerMenu` / `RespawnServerWidget`.
-- Each `UServerData` has a `RespawnServer` override; `ANYBLANK` acts as a wildcard/catch-all destination (`RespawnServerEntry`).
+- Each `UServerData` has a `RespawnServer` override. `RespawnServerMenu.BuildEligibleServers()` turns it into the menu: blank = the player may stay here, a server name = auto-redirect to exactly that server, `ANYBLANK` = the player must pick one of the servers whose own `RespawnServer` is blank.
 
 ---
 

@@ -11,8 +11,8 @@ Top level:
 | `ArrivalPoints` | array | Named destinations with per-server spawn points (below). |
 | `DepaturePoints` | array | Terminals players can travel **from** (below). |
 | `Currencies` | array | Payment definitions (below). |
-| `LogLevel_File` | int −1…3 | File log level (−1 off, 1 verbose, 2 info, 3 debug). |
-| `LogLevel_API` | int −1…3 | API log level. |
+| `LogLevel_File` | int −1…3 | File log level (−1 off, 0 errors only, 1 verbose, 2 info, 3 debug). |
+| `LogLevel_API` | int −1…3 | API log level, same scale. |
 | `m_DataReceived` | int | Internal flag, always 0 — ignore. |
 
 ---
@@ -60,9 +60,9 @@ Where players can start a transfer.
 | Field | Type | Notes |
 |-------|------|-------|
 | `DisplayName` | string | Heading of the transfer menu. |
-| `ServerName` | string | The server this terminal physically exists on. |
-| `TerminalType` | string | Class name of the world object that carries the travel action (e.g. `Hive_Terminal` or any other object class). |
-| `Position` | [x,y,z] | Must be within **20 m** of a `Hive_Terminal`, or within **0.7 m** of the exact object for any other `TerminalType`. |
+| `ServerName` | string | Documentation field: the server this terminal physically exists on. **Not evaluated by the code** — departure points are resolved by position (and, for non-`Hive_Terminal` types, by `TerminalType`) only. |
+| `TerminalType` | string | Class name of the world object that carries the travel action (e.g. `Hive_Terminal` or any other object class). Only checked for the generic action; the `Hive_Terminal` action matches on distance alone. |
+| `Position` | [x,y,z] | Must be within **20 m** of a `Hive_Terminal`, or within **0.7 m** of the exact object for any other `TerminalType`. If several points are in range of a `Hive_Terminal`, the closest one wins. |
 | `SafeZoneRadius` / `SafeZoneCoolDown` | number | **Not implemented** — reserved fields, currently do nothing. |
 | `ArrivalPoints[]` | array | Destinations reachable from this terminal: |
 | — `ArrivalPointName` | string | = `ArrivalPoints[].Name`. Destinations on the **current** server are hidden from the menu automatically. |
@@ -79,8 +79,8 @@ Where players can start a transfer.
 |-------|------|-------|
 | `ID` | int | Referenced by `AcceptedCurrencyId`. |
 | `Name` | string | Registered with the framework's `DME_Api_Currency` under this name. |
-| `Icon` | string | `coins`, `coins2`, `pound`, `starticket`, `ruble`, `yen`, `dollar`, `ticket`, `euro` (from `maplink_money`) or a full `set:`/`.paa`/`.edds` path. |
-| `CanUseRuinedBills` | 0/1 | Whether ruined items still count. |
+| `Icon` | string | `planeticket`, `coins`, `coins2`, `pound`, `starticket`, `rubble`, `yen`, `dollar`, `ticket`, `euro` (image names in the `maplink_money` imageset — note the ruble icon really is spelled `rubble`) or a full `set:`/`.paa`/`.edds` path. |
+| `CanUseRuinedBills` | 0/1 | **Currently has no effect.** The value is parsed, but `MapLinkConfig` registers the currency with name + item values only and never calls `SetCanUseRuined()`, so the framework default applies and ruined items always count. |
 | `MoneyValues[]` | array | `Item` (class name) → `Value` (int). Player balance = sum over inventory. |
 
 Defaults shipped on first start: **Rubles** (ID 0, `MoneyRuble100/50/25/10/5/1`) and **Tickets** (ID 1, the per-map `*_Ticket` paper items worth 1 each — Chernarus, Livonia, Namalsk, Chiemsee, DeerIsle, Essker, Utes).

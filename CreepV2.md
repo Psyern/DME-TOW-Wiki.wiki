@@ -21,7 +21,7 @@ All JSON files are **save-compatible with V1** (DME-Creep) — key names, enum v
 
 **Server-authoritative configs, client-side playback.** The server loads every config from `$profile:DeadmansEcho\` at mission start and pushes them to clients over the CF RPC channel `"DMECV2"` (distinct from V1's `"DME_Creep"` channel — both mods can run side by side without RPC cross-talk). Clients never read server config files; a connect-sync (`InvokeOnConnect`) sends zones, actions, proximity, buildings and weather configs to every joining client, plus the admin flag. The **Random** and **TimeOfDay** configs are synced **to admins only** (they are evaluated server-side; non-admin clients don't need them).
 
-All scheduling runs through one central `CF_ModuleWorld` (`DMECV2_CoreModule`) that ticks every manager per frame; each manager throttles internally via its own `checkInterval`. There are no per-tick allocations and no `GetObjectsAtPosition` calls (bounded registries/index instead).
+All scheduling runs through one central `CF_ModuleWorld` (`DMECV2_CoreModule`). It is deliberately **not** registered in CF's per-frame dispatch — every manager is driven by two `CallLater` ticks instead (server 1 Hz / `SERVER_TICK_MS = 1000`, client 2 Hz / `CLIENT_TICK_MS = 500`); each manager throttles further via its own `checkInterval`. There are no per-tick allocations and no `GetObjectsAtPosition` calls (bounded registries/index instead).
 
 **Volume pipeline:** final volume = `clamp(configVolume × globalVolume × clientMasterVolume) ^ 3` (cubic curve, `VOLUME_CURVE_EXP = 3.0`). The weather config is the one exception — its `volume` is on a **0–100** scale and normalized later in the pipeline.
 
@@ -51,13 +51,13 @@ The client-side admin flag is a UX gate only — the server re-checks the GUID w
 
 All server configs live in `$profile:DeadmansEcho\`. Every file is **created with defaults on first start** if missing, recreated if it fails to parse, and version-migrated in place when a `version` field is below the current schema version. **Reload:** edit the file, then either press the reload hotkey in-game (admin) or restart the server — configs are read from disk once at mission start and on explicit reload, never per tick.
 
-### `dme_creep.json` — Zones & time triggers (version 6)
+### `dme_creep.json` — Zones & time triggers (version 7)
 
 Top level:
 
 | Key | Type | Default | Meaning |
 |-----|------|---------|---------|
-| `version` | int | `6` | Config schema version — leave as is. |
+| `version` | int | `7` | Config schema version — leave as is. |
 | `debugMode` | bool | `1` in the shipped default file | Verbose `[DMECV2][DEBUG]` logging for the zone core. **The auto-created file ships with `1` — set to `0` for production.** |
 | `globalVolume` | float | `1.0` | Global multiplier applied to every zone/time-trigger sound. |
 | `triggerZones` | array | 5 example zones | The trigger list (see below). |
@@ -91,6 +91,7 @@ Each `triggerZones` element:
 | `soundID` | int | `1` | Sound ID from the registry (1–166 core, ≥ 1000 Child). |
 | `volume` | float | `1.0` | Per-trigger volume multiplier `0.0–1.0`. |
 | `soundRange` | float | `50.0` | Hearing range in meters (`<= 0` is reset to 50). |
+| `randomSounds` | array | `[]` | Optional weighted sound pool (`{name, soundID, weight, enabled}`). Non-empty = a sound is rolled per trigger instead of using the fixed `soundID`; volume/range/cooldown stay zone-level. |
 | `loopCount` / `loopDelay` / `chance` / `privateSound` | — | mirror | **Legacy V1 mirror fields** of `repeatCount` / `repeatDelay` / `triggerChance` / `sendGlobal`. Read once for migration of old files, then kept equal to the canonical fields on save. Edit the canonical fields, not these. |
 
 ### `dme_creep_actions.json` — Action sounds (version 1)
@@ -252,7 +253,7 @@ The server re-validates this list on every save/reload RPC; the client admin fla
 | File | Keys | Meaning |
 |------|------|---------|
 | `dme_creep_client_settings.json` | `enableSounds` (bool, `1`), `masterVolume` (float, `1.0`), `showNotifications` (bool, `1`), `debugMode` (bool, `0`) | Per-player playback settings. `enableSounds: 0` mutes the whole mod locally; `masterVolume` multiplies into the volume pipeline. No version field — missing keys backfill from defaults. |
-| `dme_creepv2_ui_presets.json` (version 2) | `version` (int, `2`), `activePreset` (string, `"Default"`), `presets` (array of `{name, green, yellow, red, pink}` ARGB ints) | Admin-menu color presets. Seed presets `Default` / `Neon` / `Muted` are re-created if deleted and refreshed on version bumps; user-created presets are never touched; `Default` cannot be removed. |
+| `dme_creepv2_ui_presets.json` (version 2) | `version` (int, `2`), `activePreset` (string, `"Default"`), `presets` (array of `{name, green, yellow, red, pink}` ARGB ints) | Admin-menu color presets. Seed presets `Default` / `Neon` / `Muted` / `Military` / `Fallout` are re-created if deleted and refreshed on version bumps; user-created presets are never touched; `Default` cannot be removed. |
 
 **Live-file check (test server, 2026-07):** every key the server actually wrote matches the config classes above 1:1 — no drift between code and JSON output.
 

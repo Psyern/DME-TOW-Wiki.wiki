@@ -46,17 +46,17 @@ The respawn-server flow ([[Map-Link]] → Respawn-Server Selection) uses the sam
 | Arrows | stuck arrows (type, position, angle, pivot) are re-attached on arrival |
 | Inventory | full inventory tree incl. item in hands (serialized via `DME_Api_EntityStore`) |
 
-Not migrated: anything a server-local mod stores outside the vanilla player (unless that mod hooks `OnUFSave`/`OnUFLoad` itself).
+Not migrated: anything a server-local mod stores outside the vanilla player. A mod can opt in by hooking `PlayerBase.OnUFSave`/`OnUFLoad` or by extending `PlayerDataStore.SavePlayer`/`SetupPlayer` — the shipped Terje and DayZ-Dog compatibility PBOs use the latter.
 
 ---
 
 ## Body & duplicate prevention
 
-The old body must not stay lootable on the source server, and half-transferred characters must not save locally:
+The old body must not stay lootable on the source server, and a half-transferred or junk character must not overwrite the API snapshot:
 
 - **Transferring players** are killed ~350 ms after the redirect; `HandleBody` deletes the corpse.
-- **Fresh spawns** (less than 60 s playtime, `MAPLINK_BODYCLEANUPTIME`) are killed on disconnect and their bodies deleted — prevents junk characters from ever hitting the local DB.
-- `OnStoreSave` skips the local save entirely while a transfer is pending, and pushes the API snapshot instead (also refreshed on unconsciousness start/stop).
+- **Fresh spawns** (60 s playtime or less, `MAPLINK_BODYCLEANUPTIME`) are killed on disconnect and their bodies deleted — prevents junk characters from ever hitting the local DB.
+- `OnStoreSave` still runs the vanilla local save, but the **API snapshot push** is skipped for characters that are dead, under `MAPLINK_BODYCLEANUPTIME` playtime, mid-transfer or already flagged for deletion — so a half-transferred character never overwrites the good snapshot. The snapshot is additionally refreshed on unconsciousness start/stop and (for real deaths) in `EEKilled`.
 - On the target server, a character that is **dead or unconscious in the snapshot** is not restored: the player spawns fresh (and is bounced to the configured `RespawnServer` first, if the current server has one).
 - If a player connects to server B while their snapshot says "server A, no transfer pending", they are automatically redirected back to A ("Redirecting to the correct server").
 

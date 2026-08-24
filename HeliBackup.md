@@ -30,8 +30,10 @@ Only one event may be active at a time (`m_Active`).
 
 ## Landing zone
 `FindLandingSpotHybrid(pos)` scores a spot around the target (`LZSearchRadius` 80 m, `LZSearchAttempts` 50, `LZClearRadius` 20 m; slope limits `MaxSlopeLand` 12° / `MaxSlopeHover` 25°):
-- Over water → abort with "Kein sicherer Landeplatz …".
-- No fully free spot (auto path) → **hover fallback** at the best-scored position instead of cancelling the reinforcement.
+- Over water → abort with "Kein sicherer Landeplatz …". This is the only condition that actually cancels an inbound.
+- Exact target free → used as-is. Otherwise up to `LZSearchAttempts` random candidates inside `LZSearchRadius` are scored (free > distance to nearest blocker > flatness > closeness to the target) and the best is taken.
+- Slope between `MaxSlopeLand` and `MaxSlopeHover` → the heli hovers instead of touching down.
+- **No free spot anywhere** → `FindLandingSpotHybrid` falls back to the **original target position**, forces `isFreeEnough`, and sets a forced hover at **20 m AGL** (`forceExactHover` / `forcedHoverHeightAGL`). This happens inside the finder, so it applies to the manual *and* the auto path — the extra `!landing.isFreeEnough` fallback in `StartInboundAuto` never fires.
 
 ## The helicopter (House-based FakeHeli)
 `HeliClass` defaults to `"ExpansionUh1h"`, but `UseFakeHeliForSmokeTrigger` is **true**: the runtime spawns a `DMEW_HB_FakeHeli` via `DMEW_HB_FakeHeliSpawner.Spawn()` — a `House` entity that reuses the Expansion UH1H `p3d` model — **not** a real driveable vehicle.
@@ -48,12 +50,12 @@ Only one event may be active at a time (`m_Active`).
 - Each unit is registered with `DMEW_AIRelationships`, given unlimited reload + full magazines, tagged with faction/rank name-tag data, marked NoLoot, and set to **ROAM + WALK** around the drop zone (walking pace, single roaming waypoint) to minimise server load.
 - Timed despawn after `AiDespawnSeconds` (default 1800 s; hard floor 60 s).
 
-## Positional audio
-`DMEW_HB_Sound.PlayWorldSoundNear(pos, radius, soundSet)`:
-- Server-only; iterates players and filters by `HeliSoundRadius` (default 900 m).
-- Sends the CF RPC `"DMEW" / "PlayWorldSound"` (`Param3<vector, string, float>`) to each in-range client, which plays it through `SEffectManager.PlaySound()` at the world position — true 3D audio even without Expansion Chat.
-- Default soundsets are the Expansion UH1H external sets: `Expansion_Uh1h_Engine_Ext_SoundSet`, `Expansion_Uh1h_Rotor_Ext_SoundSet`.
-- Text announcements ("Signal empfangen…", "Der Helicopter ist unterwegs!") go out separately via the native announcement RPC to players within 350–800 m (`SendNear`).
+## Audio
+**What actually plays.** The FakeHeli carries its own client-side sound: `DMEW_HB_FakeHeli` attaches the mod's own soundsets to the entity via `SEffectManager.PlaySoundOnObject()` — a looping `DMEW_HB_HeliLoop_SoundSet` plus a one-shot `DMEW_HB_HeliStart_SoundSet` when the rotors spool. Both are declared in `DME_War/config.cpp` (`CfgSoundSets`). Because the sound is attached to the entity, it moves and attenuates with the helicopter automatically; a retry loop (`EnsureSoundStarted`, 250 ms, 15 s window) covers clients that stream the entity in late.
+
+**The generic RPC sound helper (currently unused by HeliBackup).** `DMEW_HB_Sound.PlayWorldSoundNear(pos, radius, soundSet)` is server-only, iterates players, filters by the radius it is *given*, and sends the CF RPC `"DMEW" / "PlayWorldSound"` (`Param3<vector, string, float>`) to each in-range client, which plays it through `SEffectManager.PlaySound()` at the world position — true 3D audio even without Expansion Chat. The client handler lives in `5_Mission/DMEW_WorldSoundRPCClient.c`. **This helper has no call site in the current code**, and the three related config fields — `HeliSoundRadius`, `HeliEngineExtSoundSet`, `HeliRotorExtSoundSet` — are only set in the constructor and printed in `DebugSummary()`; nothing reads them for playback. Changing them has no audible effect today.
+
+**Text announcements** ("Signal empfangen…", "Der Helicopter ist unterwegs!") go out separately via the native announcement RPC to players within 350–800 m (`SendNear`).
 
 ## Configuration — hardcoded defaults (no JSON yet)
 **There is no `heli_backup.json`.** `DMEW_HB_Config` carries a `TODO: Implement config schema + JsonFileLoader integration` and has no load/save code — every value below is a code constant set in the class constructor. A JSON config is planned but not implemented. **Admin note:** changing any of these values currently requires editing `DMEW_HB_Config.c` and rebuilding the mod; there is nothing to edit in `$profile:`.
@@ -80,8 +82,8 @@ Current hardcoded defaults:
 | `AiDespawnSeconds` | 1800 | 0 = disabled |
 | `LZSearchRadius` / `Attempts` / `ClearRadius` | 80 / 50 / 20 | LZ search |
 | `MaxSlopeLand` / `MaxSlopeHover` | 12 / 25 | Slope limits (deg) |
-| `HeliSoundRadius` | 900 | Audio broadcast radius |
-| `HeliEngineExtSoundSet` / `HeliRotorExtSoundSet` | UH1H ext sets | Positional soundsets |
+| `HeliSoundRadius` | 900 | Audio broadcast radius — **currently unread** (see Audio) |
+| `HeliEngineExtSoundSet` / `HeliRotorExtSoundSet` | UH1H ext sets | Positional soundsets — **currently unread** (see Audio) |
 
 ## Reference helicopters
 The Expansion helicopters analysed for this system (`DME_War_Docs/infos_uh1h.md`, `infos_mh6.md`):
