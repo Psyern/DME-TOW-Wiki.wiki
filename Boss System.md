@@ -187,10 +187,43 @@ Eligibility is decided **before** the kill credit is applied, so a fresh unlock 
 A full-screen progression menu opened with the **`UADMEBossTreeToggle`** keybind (`MissionGameplay.DMEW_UpdateBossTreeToggleInput`; menu id `11200` = `DMEW_BOSS_TREE_MENU`).
 
 - **Tree overview** — 3 rows × 5 bosses plus the final King. Each node shows its lock / progress / complete state, along with row unlock status and a total progress bar. The King's counter shows Row-3 unlock progress (`x / 5`) until unlocked.
-- **Boss detail page** — clicking a node opens a full-page view with portrait, difficulty skulls, description, and a 6-tile **loot preview** rendered with real 3D `ItemPreviewWidget`s, fed from `Boss/LootRewards.json` — the **same** file the crate is filled from, so the preview cannot drift apart from the real loot. Guaranteed items are listed first, followed by the weighted pool. Prev/next buttons page through all 16 bosses. A boss without an entry simply shows no preview.
+- **Boss detail page** — clicking a node opens a full-page view with portrait, difficulty skulls, description, and a **loot preview** built from reward **cards** (see below), fed from `Boss/LootRewards.json` — the **same** file the crate is filled from, so the preview cannot drift apart from the real loot. Guaranteed items come first, followed by the weighted pool, both in config order. Prev/next buttons page through all 16 bosses. A boss without an entry simply shows no preview.
 - **"Boss rufen" (Call) button** — shown on Row-2+/Final detail pages. It sends `DMEW_RPC_BOSS_CALL_REQUEST` to the server, which re-validates everything and answers with a notification. Full mechanic: [[Boss Call and Spawn]].
 
 > The Boss Call replaced an earlier PersonalRadio scroll-action approach (the DME radio item was never obtainable, so the action never appeared). The menu button is no longer the only way in: where a boss carries a `SummonObjectClass`, players summon it with a hold action on a `DMEW_BossBeacon` placed in the world, and the menu button is the fallback for bosses without one — see [[Boss Call and Spawn]]. The separate [[AI Backup]] request still uses the PersonalRadio.
+
+### Reward Cards
+
+A preview slot is no longer a bare 3D widget on a grey panel — it is a self-contained card of
+a fixed 150 × 170 px, drawn entirely from panel colours (no texture files, so the
+power-of-two rule for `.edds` never applies here):
+
+| Part | Content |
+|------|---------|
+| Border + background | 1 px accent frame around a dark body |
+| Name field | The item's display name, centred, wrapping to a second line if needed |
+| Preview | The real 3D model in an `ItemPreviewWidget`, with `force flip enable` so the model faces the right way |
+| Data row | Reserved for the quantity (left) and a guarantee marker (right) — **currently always empty**, see below |
+
+The boss page shows **six** cards in one row; the **detail column only three**, because the
+column is not tall enough for a second row of 170 px cards. Anything beyond that is reported
+by the overflow line underneath the row (`+N weitere`), so nothing drops silently. An item
+class the client does not know leaves its card hidden and is counted as hidden, not as shown.
+
+**Why the data row is empty.** The card can display both values, but the data never reaches
+the client:
+
+- The **guarantee marker** would come from `GuaranteedItems`, and for pool items the relative
+  `Items[].Weight` would be shown instead. The preview is pushed to the client in a compact
+  payload that carries **class names only** — guaranteed items and pool items arrive in one
+  flat list without a separator, and weights are not transmitted at all. The client therefore
+  cannot tell the two apart, even though the order (guaranteed first) is preserved.
+- A **per-item quantity** has no source in the first place: the v2 schema has no stack size,
+  every item spawns exactly once, and `MinDrops`/`MaxDrops` apply to the crate as a whole.
+
+Showing either one means extending the preview payload format — a change to the reward config
+and the client-side receiver, not to the card. Until then the card shows frame, name and 3D
+model, which is already the information the old six-tile preview was missing.
 
 ---
 
