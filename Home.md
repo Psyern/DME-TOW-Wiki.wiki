@@ -53,6 +53,7 @@ DME_War is the largest mod and splits into several subsystems:
 - **[[Zone Capture]]** — the multi-step objective flow (Power → Triangulation → Main Objective)
 - **[[Boss System]]** — timed & on-demand boss missions, guards, loot, the progression tree
 - **[[Boss Call and Spawn]]** — how the on-demand Boss Call and spawn radius work
+- **[[Boss Figures]]** — the collectible figures and which boss each one belongs to
 - **[[HeliBackup]]** — helicopter reinforcement system
 - **[[AI Backup]]** — PersonalRadio AI reinforcement requests
 - **[[Nametags and HUD]]** — faction nametags, zone indicator, map overlays

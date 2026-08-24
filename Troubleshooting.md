@@ -58,4 +58,34 @@ Common DME-WAR issues and their fixes, organized **Symptom → Cause → Fix**. 
 - **Cause:** Use-after-free — a DME system that still holds a reference to the disconnecting player (e.g. ElectroBall, HeliEvent, an active Boss, ZedWave sync) accesses the already-destroyed player/network object.
 - **Fix:** DME systems that cache player references must react to the disconnect event and null their references. To reproduce: log in, activate COT, and disconnect before the logout timer completes.
 
-**Related:** [[Getting Started]], [[Boss System]], [[Boss Call and Spawn]], [[Zone Capture]], [[Config Reference]], [[Performance and Scaling]]
+---
+
+## Storage & Locks
+
+### Code locks vanish or end up on the ground
+
+- **Symptom:** Locked containers lose their lock. The lock is either gone or lying next to the container — and, because the locked state *is* the attachment, the container is now **open to everyone**.
+- **Cause:** The lock is an attachment. If it gets virtualized along with the contents, it is deleted, and a failed re-attach on restore drops it on the ground. Affects the A6 openable storages, which accept code locks and are whitelisted.
+- **Fix:** Update `DME_Virtual_Storage` — lock slots (`Att_CombinationLock`, `CodeLock`) are now hard-coded as never-virtualized, independent of `Settings.json`. Contents are still virtualized; only the lock stays attached. See [[Virtual Storage]].
+- **Note:** Locks on **fences and tents** are never affected — `TentBase` extends `ItemBase`, not `Container_Base`, so virtualization cannot reach them. If those disappear too, the cause is elsewhere.
+
+### Every player gets a new secure container on each login ("box in box")
+
+- **Symptom:** Players receive an additional secure container on every connect, often nested inside the previous one. The `SecureContainer` slot itself stays empty.
+- **Cause:** Two independent faults that reinforce each other — the storage directory was never created (`MakeDirectory` only creates one level), so no `.dat` exists and every connect looks like a fresh player; and the starter container was created with `CreateInInventory`, which resolves `CARGO|ATTACHMENT` and puts it in cargo rather than the slot.
+- **Check:** RPT for `InitStorage: cannot write probe at: …`, and whether `$profile:DME_Secure_Container/dmee_storage/profiles/` exists at all.
+- **Fix:** Update `DME_Secure_Container`. Existing broken characters are repaired automatically — a stray container is moved into the slot instead of a new one being handed out. See [[Secure Container]].
+
+### Two secure container slots, one permanently empty
+
+- **Symptom:** The player has two `SecureContainer` slots; only one can be filled.
+- **Cause:** The original `A6_SecureContainers` mod is loaded alongside the DME asset PBO. Both add the slot to `SurvivorBase`, and config merging does not deduplicate.
+- **Fix:** Remove the original mod from `-mod`. This cannot be fixed from script; the startup check reports it as `SLOT CONFLICT: 'SecureContainer' is declared 2x on SurvivorBase.`
+
+### Server hangs for several seconds at a time
+
+- **Check first:** `grep "SLOW SCOPE" ` in the RPT. Any scope blocking longer than 1 s reports itself with its name and duration, without a special build. See [[Performance and Scaling]].
+
+---
+
+**Related:** [[Getting Started]], [[Boss System]], [[Boss Call and Spawn]], [[Zone Capture]], [[Config Reference]], [[Performance and Scaling]], [[Virtual Storage]], [[Secure Container]], [[Server Setup]]

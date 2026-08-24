@@ -37,6 +37,25 @@ The mod ships with several deliberate optimizations to keep these costs low:
 - **DistanceSq in radius checks.** Boss leash, HeliBackup broadcast, and AI cleanup loops use `vector.DistanceSq` with a pre-squared radius rather than `vector.Distance` (no sqrt).
 - **Lazy magazine refill.** Boss/guard `eAI_SetUnlimitedReload` reapply only triggers `DMEW_RefillAllMagazines` when at least one magazine is actually empty.
 - **Throttled UI updates.** Client-side nametag managers (`DMEW_PlayerTagManager`, `DMEW_DMEAINameTags`) accumulate `timeslice` and run their per-player loop at a fixed ~60 Hz interval (`0.0166 s`) instead of every frame. A distance pre-filter skips raycasts for players beyond ~80 m.
+- **Global AI spawn budget.** `DMEW_AISpawnService.Tick` runs every 10 s and walks **every** POI. Previously the only limit was per POI (`MaxAIAlivePerPOI`), so `nPOIs × (guards + bandits)` eAI — each with a full Expansion loadout — could be created in a single frame. Guards and bandits now share one per-tick budget (`DMEW_MAX_SPAWNS_PER_TICK`). A wave cut short by the budget keeps its old `LastSpawnTime`, so the next tick continues the same wave instead of parking the POI for `RespawnSeconds`.
+
+### Freeze diagnosis: the `SLOW SCOPE` watchdog
+
+`DMEW_LagProfiler.Begin()/End()` only measure while `DMEW_PERF_ENABLED` is on — i.e. in a
+dedicated measurement build. A freeze during normal operation therefore left **no trace at
+all**, which is why an earlier measurement round missed the AI spawn path entirely.
+
+`BeginAlways()/EndAlways()` close that gap. They cost one `GetTickTime()` per scope, are used
+only on coarse, low-frequency paths, and always write a line when a scope blocks longer than
+`SLOW_SCOPE_WARN_SEC` (1 s):
+
+```
+SLOW SCOPE: AISpawn.Tick blocked the server for 4.812 s
+```
+
+Instrumented: `AISpawn.Tick`, `WZ.RuntimeTick`, `SnapshotService.Update`. So the next freeze
+names its own cause in the RPT — `grep "SLOW SCOPE"` — without a special build. Set
+`DMEW_PERF_ENABLED = true` only when you additionally want count/avg/max per scope.
 
 ## Tuning Tips for High-Population Servers
 

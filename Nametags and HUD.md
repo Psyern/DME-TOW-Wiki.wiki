@@ -2,7 +2,7 @@
 
 DME-WAR renders faction-aware overhead name tags for players and AI, a PvP/PvE zone indicator, map zone overlays and boss HP bars — all client-side. The name-tag renderers are built on the **SimpleNameTags** architecture (widget pool + per-frame screen projection) but feed it faction and rank data instead of raw reputation.
 
-Source: `DME_War/scripts/5_Mission/DMEW_DMENameTags.c` (players), `DMEW_DMEAINameTags.c` (AI), `DMEW_PvPIconHud.c`, all driven from `MissionGameplay.OnUpdate`. Layouts live under `DME_War/GUI/layouts/DMENameTags/`. Reference analysis: `DME_War/docs/createnametags.md`, `nametaghook.md`.
+Source: `DME_War/scripts/5_Mission/DMEW_DMENameTags.c` (players), `DMEW_DMEAINameTags.c` (AI), `DMEW_PvPIconHud.c`, all driven from `MissionGameplay.OnUpdate`. Layouts live under `DME_War/GUI/layouts/DMENameTags/`. Reference analysis: `DME_War_Docs/createnametags.md`, `nametaghook.md`.
 
 ## SimpleNameTags architecture
 Both renderers reuse the proven SimpleNameTags pattern:

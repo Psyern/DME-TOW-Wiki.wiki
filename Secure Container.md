@@ -43,6 +43,13 @@ $profile:DME_Secure_Container/dmee_storage/profiles/<steam64>.dat
 - The `.dat` uses an explicit **version header** (`[int DME_STORE_VERSION]`) plus 32-bit-safe begin/end integrity markers, and a **skip-with-block-length** framing per item.
 - Storage lives under `$profile:` because `CopyFile` / `DeleteFile` (needed for atomic writes and corruption handling) are only guaranteed there.
 
+> **Directory creation:** `MakeDirectory` creates exactly **one** level and does **not** create
+> missing parents. The path above is two levels below `$profile:`, so it is built level by
+> level. Getting this wrong is silent and total: without the directory no `.dat` can be
+> written, `FileExistsFor()` is always false, every connect looks like a fresh player, and
+> everyone keeps receiving a new starter container. If the RPT shows
+> `InitStorage: cannot write probe at: …`, that is exactly this failure.
+
 ### Captured state
 
 A snapshot captures the **full item tree** recursively — health, quantity, ammo, liquids, agents, and nested cargo/attachments — so a restored container is byte-for-byte equivalent, not just a list of class names.
@@ -74,22 +81,71 @@ Fill on connect is **idempotent** (guarded by a flag) and the live container is 
 
 ## Packaging
 
-The mod ships as **two PBOs**:
+The mod ships as **one** PBO with `$PBOPREFIX$ = DME_Secure_Container`.
 
-| PBO | `$PBOPREFIX$` | Contents |
-|-----|---------------|----------|
-| Assets | `A6_SecureContainers` | the five case models, reused **unchanged** |
-| Code | `DME_Secure_Container` | `config.cpp` + all scripts (`3_Game` / `4_World` / `5_Mission`) |
+This changed on 2026-08-21 (commit `c4b82fe`). Before that there were two PBOs, and the
+asset PBO had to keep the prefix `A6_SecureContainers` because the binarized `.p3d` files
+reference their textures by absolute virtual path. Those paths were then **binary-patched**
+length-preserving — `a6_securecontainers\assets\` and `dme_secure_container\asset\` are both
+exactly 27 bytes — so the models now point into the DME prefix and `A6_SecureContainers` is
+no longer loaded at all.
 
-> The asset PBO keeps the `A6_SecureContainers` prefix on purpose: the binarized `.p3d` files reference their materials and textures by absolute virtual path (`A6_SecureContainers\Assets\...`) and cannot be edited, so the assets must ship under that exact prefix. Everything else — scripts, config classes, the slot, `CfgPatches` / `CfgMods` — is DME-owned.
+> **The asset folder is called `Asset` with a capital A on purpose.** Written lowercase, the
+> config path `...\asset` starts with `\a`, which is a C escape sequence and becomes byte
+> `0x07` when packing. That corrupts every model path in the PBO. This has already happened
+> once.
 
-**TerjeRadiation** is an **optional** dependency, required only for the Military/Special variants and the radiation-decontamination patch (`#ifdef TerjeRadiation`).
+**TerjeRadiation** stays an **optional** dependency, required only for the Military/Special
+variants and the radiation-decontamination patch (`#ifdef TerjeRadiation`).
+
+### Two defects found on 2026-08-24
+
+Both were caused by the standalone rebuild and are fixed in code, **not yet verified in-game**.
+
+**Nothing could be put into a container.** The port took A6's item list
+`{Clothing, Weapon_Base}` but set `ItemListMode` to `2` (whitelist) where A6 ships `1`
+(blacklist). Instead of *everything except clothing and weapons*, only clothing and weapons
+were allowed — and almost nothing of that fits a 2x2 Alpha case. `Load()` now detects this
+exact fingerprint and corrects it; an unknown mode means *no filter* instead of *everything
+forbidden*.
+
+**The container was missing after every respawn.** `ShouldPreserveLoadoutItem()` in
+DME_Startscreen sat entirely inside `#ifdef A6_SecureContainers`. That define came from the
+**CfgPatches class name** of the A6 mod — the same auto-define mechanism that produces
+`#ifdef TerjeRadiation`. Renaming the class removed the define, the function always returned
+`false`, and the startscreen wiped the container on every spawn. Detection now works through
+the slot name plus `IsKindOf`, without a compile-time dependency.
+
+> `#ifdef <ModName>` fails **silently** when the other mod is renamed or removed — no compile
+> error, no warning, the block simply disappears. Where such a block controls behaviour
+> rather than merely wrapping optional code, use a runtime check instead.
+
+### The original A6 mod must not be loaded alongside
+
+The asset PBO is a **drop-in replacement** for `A6_SecureContainers` — same `CfgPatches` class,
+same `$PBOPREFIX$`. If the original mod is loaded as well, two things break:
+
+1. Both declare `SurvivorBase { attachments[] += {"SecureContainer"} }`. Config merging appends
+   without deduplication, so the player gets **two secure container slots**, one of which can
+   never be filled.
+2. The original A6 scripts (`RetrieveSecureContainer`, …) keep running and spawn **their own**
+   starter container into the same slot.
+
+This cannot be fixed from script — config merging is finished before the first line of script
+runs. `DME_ContainerStorageManager.DME_CheckSlotConflict()` therefore reports it at startup:
+
+```
+SLOT CONFLICT: 'SecureContainer' is declared 2x on SurvivorBase.
+  -> Remove the original 'A6_SecureContainers' mod from -mod: the DME assets PBO replaces it.
+```
+
+A count of `0` is reported as well — that means the asset PBO is not loaded at all.
 
 ---
 
 ## Status
 
-**Code-complete.** Requires a DayZ Tools compile, PBO packing, and in-game verification before live use. The full design and migration specification lives in `DME_Secure_Container/DME_SecureContainer_Storage_Plan.md`.
+**Code-complete.** Requires a DayZ Tools compile, PBO packing, and in-game verification before live use. The full design and migration specification lives in `DME_Secure_Container_Docs/DME_SecureContainer_Storage_Plan.md`.
 
 ---
 

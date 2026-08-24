@@ -11,6 +11,7 @@
 - [[Zone Capture]]
 - [[Boss System]]
 - [[Boss Call and Spawn]]
+- [[Boss Figures]]
 - [[HeliBackup]]
 - [[AI Backup]]
 - [[Nametags and HUD]]

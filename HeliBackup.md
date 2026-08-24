@@ -36,7 +36,7 @@ Only one event may be active at a time (`m_Active`).
 ## The helicopter (House-based FakeHeli)
 `HeliClass` defaults to `"ExpansionUh1h"`, but `UseFakeHeliForSmokeTrigger` is **true**: the runtime spawns a `DMEW_HB_FakeHeli` via `DMEW_HB_FakeHeliSpawner.Spawn()` — a `House` entity that reuses the Expansion UH1H `p3d` model — **not** a real driveable vehicle.
 
-**Why a House instead of the real `ExpansionUh1h`:** Expansion's helicopter simulation (`ExpansionVehicleHelicopter_OLD`) runs an `Animate()` loop every frame that resets the rotor animation whenever no pilot is aboard, and its `Simulate()` forces `m_RotorSpeedTarget = 0`. Any externally scripted `SetAnimationPhase()` or `SetPosition()` is overwritten on the next frame, and Expansion's disable-simulation branch is commented out, so the loop never stops. A `House` entity has no simulation module, so scripted movement and forced rotor animation are final. Full analysis: `DME_War/docs/important_heli_info.md`.
+**Why a House instead of the real `ExpansionUh1h`:** Expansion's helicopter simulation (`ExpansionVehicleHelicopter_OLD`) runs an `Animate()` loop every frame that resets the rotor animation whenever no pilot is aboard, and its `Simulate()` forces `m_RotorSpeedTarget = 0`. Any externally scripted `SetAnimationPhase()` or `SetPosition()` is overwritten on the next frame, and Expansion's disable-simulation branch is commented out, so the loop never stops. A `House` entity has no simulation module, so scripted movement and forced rotor animation are final. Full analysis: `DME_War_Docs/important_heli_info.md`.
 
 **Movement is teleport-based:** a movement timer drives the entity through the flight states `INBOUND → DESCENDING → WAITING → ASCENDING → EXITING`, with client-side rotor spool, dust and downwash particles and a forward pitch tilt. `m_Active` is released after an estimated ~60 s flight window.
 
@@ -84,7 +84,7 @@ Current hardcoded defaults:
 | `HeliEngineExtSoundSet` / `HeliRotorExtSoundSet` | UH1H ext sets | Positional soundsets |
 
 ## Reference helicopters
-The Expansion helicopters analysed for this system (`DME_War/docs/infos_uh1h.md`, `infos_mh6.md`):
+The Expansion helicopters analysed for this system (`DME_War_Docs/infos_uh1h.md`, `infos_mh6.md`):
 - **UH1H "Huey"** — entity `ExpansionUh1h : ExpansionHelicopterScript` (newer framework path: `Vehicle_ExpansionUh1h : ExpansionVehicleHelicopterBase`). `fuelCapacity 119`, 4 doors, vital attachments Battery / IgniterPlug / HydraulicHoses, rotor anim sources `rotor` / `rearrotor` / `hiderotor` / `hiderotorblur`. This is the model the FakeHeli renders.
 - **MH6 "Little Bird"** — entity `ExpansionMh6`, `fuelCapacity 192`, `SimulationModule.maxSpeed 220`, 4 seats, GlobalHealth 5000, same rotor anim sources. Available as an alternative `HeliClass` if configured.
 

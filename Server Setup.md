@@ -67,6 +67,28 @@ The standalone [[Secure Container]] sub-mod does **not** use the `War/` tree. It
 - **Recommended order** *(recommendation):* `CF` → `Expansion` (optional) → `DME_War` and its sub-mods.
 - **Sub-mods are separate PBOs.** DME_Secure_Container, DME_Virtual_Storage, DME_Anomaly, DME_Nuke, DME_Custom_Sets, and DME_Startscreen ship as their own PBOs; load them alongside the main `DME_War` PBO. The Secure Container ships **two** PBOs (assets `A6_SecureContainers` + code `DME_Secure_Container`).
 - **Terje is optional and pack-time gated.** DME_Secure_Container's Military/Special container variants are guarded by `#ifdef TerjeRadiation`, which is evaluated at **PBO pack time**; `TerjeRadiation` is not listed in `requiredAddons[]`.
+- **Do not load the original `A6_SecureContainers` mod.** The Secure Container asset PBO replaces it (same `CfgPatches` class, same prefix). Loading both gives the player two secure container slots and a second, competing starter-container spawner — see [[Secure Container]].
+
+### Ninjins PvP/PvE — V3 required
+
+DME-WAR's optional Ninjins integration targets **V3 only**. V1 (`NinjinsPvPPvE`) is no longer
+supported by the current build.
+
+| Requirement | Why |
+|-------------|-----|
+| Load `Ninjins_Core` + `Ninjins_PvP_PvE_Upgraded_Zones` | V3 split the old single mod; the integration hooks live in `Ninjins_Core` |
+| **`Ninjins_Core` must load before `DME_War`** | The integration is an `override` of a virtual `PlayerBase` method. Wrong order = hard compile abort |
+| Same for `Ninjins_LeaderBoard` | Also migrated to V3 and uses the same `PlayerBase` hooks |
+
+Running V1 with a V3 build is the dangerous case: there is **no compile error**, the guarded
+code is simply removed by the preprocessor and the integration is silently gone. If Ninjins is
+not installed at all, the blocks drop out cleanly and DME-WAR runs unaffected.
+
+Two behaviour notes for V3:
+
+- The **raid zone** type no longer exists (`SafeZone` / `PvPZone` / `PvEZone` / `Visual`). Any
+  leaderboard rule referring to `"raid"` stops matching.
+- `SafeZone` is new and is deliberately not mapped onto PvE in the tracking cache.
 - **Signatures** *(recommendation):* sign all server mods per your normal DayZ deployment workflow. Signing specifics are deployment-dependent and are not defined by the mod.
 
 **Related:** [[Getting Started]], [[Config Reference]], [[Performance and Scaling]], [[Troubleshooting]], [[Secure Container]]

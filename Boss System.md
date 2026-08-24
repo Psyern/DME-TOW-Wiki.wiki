@@ -2,7 +2,7 @@
 
 <p align="center"><img src="images/boss.png" alt="Boss System" width="820"></p>
 
-DME_War ships timed and on-demand boss missions with guards, HP bars, loot-reward crates, and a per-player progression tree. Bosses are defined in `Boss/boss_config.json`, reward contents come from `Boss/LootRewards.json`, and the client tree-menu previews come from `Boss/DMEBossRewards.json`. The on-demand summon mechanic (call radius, spawn-point selection, validation chain) has its own page: [[Boss Call and Spawn]].
+DME_War ships timed and on-demand boss missions with guards, HP bars, loot-reward crates, and a per-player progression tree. Bosses are defined in `Boss/boss_config.json`; reward contents **and** the client tree-menu previews both come from `Boss/LootRewards.json` (schema version 2) — one file, one source of truth. The on-demand summon mechanic (call radius, spawn-point selection, validation chain) has its own page: [[Boss Call and Spawn]].
 
 ---
 
@@ -17,6 +17,26 @@ Two independent managers run at the same time and share one spawner (`DMEBossSpa
 
 - **Row-1 bosses** spawn periodically only — they are not callable.
 - **Row-2+ and Final** bosses are summoned on demand once unlocked. See [[Boss Call and Spawn]].
+
+### AI faction: Brawlers
+
+Bosses **and their guards** run as `eAIFactionBrawlers` (previously `eAIFactionRaiders`).
+
+The faction is a property of the eAI **group**, not of the individual AI. Guards join the
+boss's group (`JoinSameGroup`), so the boss's faction decides the whole squad. The guards are
+spawned with the same faction anyway, because they briefly live in their own group before the
+join — and Brawlers treat Raiders as hostile, so a mismatch could make a boss and its own
+guards open fire on each other in that window.
+
+Two consequences worth knowing:
+
+- Brawlers are friendly only towards Brawlers and Civilians. Everything else — players, EAST,
+  WEST, Raiders — is a target. Hostility towards players is unchanged from Raiders.
+- `eAIFactionBrawlers` carries **`m_MeleeDamageMultiplier = 10.0`** and a knockback force.
+  Bosses hit far harder in melee than they did as Raiders. That is where to tune if it is too
+  much.
+
+The boss **nametag** is independent of the AI faction and still renders as EAST.
 
 ---
 
@@ -59,7 +79,7 @@ Notification strings (`Text_MissionTitle`, `Notification_StartMessage`, `Notific
 | `Wingman` | 0/1 | 1 = promote one guard to a named wingman with its own HP bar. |
 | `BossRadiusMax` | float | Anchor/leash radius in metres (min 20). |
 | `BossWaypointsPoints` | `"x y z"[]` | Patrol waypoints; **also the set of possible spawn locations** for the Boss Call. |
-| `Reward` | string | Preset name from `LootRewards.json`; empty = no crate. |
+| `Reward` | string | On/off switch only: empty = no crate, any non-empty value = crate. The old preset name is no longer evaluated — the crate contents are looked up by `BossNPCClass` in `LootRewards.json`. |
 | `Difficulty` | int 1–5 | Skull rating in the tree menu: 1 = LEICHT, 2 = MITTEL, 3 = SCHWER, 4 = SEHR SCHWER, 5 = LEGENDÄR. |
 | `CallRadius` | float | Boss Call radius in metres (default 350). Only relevant for callable bosses — see [[Boss Call and Spawn]]. |
 
@@ -68,6 +88,21 @@ Tree fields (`TreeRow`, `TreeColumn`, `IsFinalBoss`, `TreeKillsRequired`, `TreeR
 ---
 
 ## Boss-Tree Progression
+
+> **Known defect, 2026-08-24 — the tree currently cannot progress at all.**
+>
+> `DMEBossTree_Manager.OnBossKilled()` returns early when `TreeRow <= 0`. In the live
+> configuration all five row-1 bosses (Knight, Tagilla, Shturman, Glukhar, Birdeye) carry
+> `TreeRow = 0`, so their kills are never credited. Row 1 stays at 0/5, rows 2 and 3 never
+> unlock and the final boss is unreachable. Every server whose `boss_config.json` was created
+> before the v3 migration carries this value, so check yours.
+>
+> The menu still looks correct because the UI never reads `TreeRow` — it arranges the tiles
+> from a fixed position list. Display and scoring use two different sources.
+>
+> Cause: the v2 -> v3 migration only sets `TreeRow` on the eleven entries it **creates**; the
+> five pre-existing row-1 entries keep their original `0`. Not fixed yet — details and the
+> two possible remedies in `DME_War_Docs/BEFUND_BossTree_Reihe1_2026-08-24.md`.
 
 Per-player kill progress is stored under `Boss/TreeProgress/<steam64>.json`. All damage contributors to a kill receive credit; **guards do not count** — only direct damage to the boss or its wingman is tracked.
 
@@ -89,20 +124,49 @@ Per-player kill progress is stored under `Boss/TreeProgress/<steam64>.json`. All
 
 ## Loot Rewards (`Boss/LootRewards.json`)
 
-Each preset is referenced by a boss's `Reward` field. On a WIN a crate spawns at the kill location.
+One entry **per boss**, keyed by the boss's `BossNPCClass`. On a WIN a crate spawns at the kill location and is filled from that entry. The same file feeds the loot preview in the tree menu — what the menu shows is what the crate can contain.
+
+```json
+{
+    "Version": 2,
+    "Rewards": [
+        {
+            "BossClass": "eAI_SurvivorM_Knight",
+            "MinDrops": 2,
+            "MaxDrops": 3,
+            "AllowDuplicates": false,
+            "GuaranteedItems": ["BandageDressing"],
+            "Items": [
+                {"ClassName": "Mosin9130", "Weight": 10},
+                {"ClassName": "AmmoBox_762x54_20Rnd", "Weight": 30},
+                {"ClassName": "TacticalBaconCan", "Weight": 50}
+            ]
+        }
+    ]
+}
+```
 
 **Spawn algorithm:**
-1. **Phase A — Guaranteed items.** Every item with `Guaranteed: 1` is spawned unconditionally, ignoring `RewardAmount`.
-2. **Phase B — Weighted random pool.** Items with `Guaranteed: 0` enter a pool. `Chance` is the relative weight (any positive float; `Chance: 0` excludes the item).
-3. The spawner draws **exactly `RewardAmount` unique items** from the pool by weighted random — so each crate gets a different combination.
+1. **Guaranteed items.** Every entry in `GuaranteedItems` is spawned unconditionally. They do **not** count against `MinDrops`/`MaxDrops`.
+2. **Weighted random pool.** A count is drawn from `[MinDrops, MaxDrops]` (inclusive), then that many items are picked from `Items[]` by weighted random. With `AllowDuplicates: false` no item is picked twice; the count is clamped to the pool size.
+3. Every item spawns **once** — there is no per-item stack size in this schema.
 
 | Field | Purpose |
 |-------|---------|
-| `RewardCrate` | Crate class to spawn. Boss-Tree presets force `DME_BossTreeChest` (protected loot). |
-| `RewardAmount` | Items drawn from the random pool. `>= 1` = exact count; `<= 0` = legacy per-item roll against `Chance`. |
-| `Items[].ClassName` / `Count` | DayZ class and stack size. |
-| `Items[].Chance` | Relative weight when not guaranteed; ignored when guaranteed. |
-| `Items[].Guaranteed` | 1 = always spawned; 0 = enters the weighted pool. |
+| `BossClass` | Must match the boss's `BossNPCClass` in `boss_config.json` (e.g. `eAI_SurvivorM_Knight`). No entry = no crate, no preview, no error. |
+| `MinDrops` / `MaxDrops` | Inclusive range of random items per crate. Guaranteed items are extra. |
+| `AllowDuplicates` | Real boolean (`true`/`false`). `false` = each item at most once per crate. |
+| `GuaranteedItems` | Class names that always spawn. Shown first in the menu preview. |
+| `Items[].ClassName` | DayZ class name entering the weighted pool. |
+| `Items[].Weight` | **Relative** weight, not a percentage. Higher = more frequent; `<= 0` removes the item from the pool. |
+
+**Weights are relative — the sum never has to reach 100.** With 5 / 20 / 40 the total is 65, so the per-draw chances are 7.7 % / 30.8 % / 61.5 %. `Common 100`, `Rare 20`, `Very Rare 5`, `Legendary 1` is a perfectly valid configuration and stays easy to re-tune.
+
+Suggested weight bands: consumable 50, ammo/magazine 30, attachment/gear 20, weapon 10, rare item 5.
+
+The crate class is **not** configured here: a boss with a loot whitelist gets the protected `DME_BossTreeChest`, everything else gets `ExpansionQuestSeaChest`.
+
+**Automatic migration.** The old preview file `Boss/DMEBossRewards.json` (version 1, plain name lists) is converted to the v2 schema on the first server start: all entries are carried over with a uniform weight of 10 and a `2–4` drop range, the result is written to `LootRewards.json`, and the source file is kept as `DMEBossRewards.json.migrated`. If `LootRewards.json` still holds the old `Presets{}` structure it is backed up to `LootRewards.json.presets.bak` — preset contents are **not** converted, because presets are keyed by name and the new schema is keyed by boss. A balanced ready-made file for all 16 bosses ships as `DME_War/ExampleConfigs/LootRewards.json`; copy it in with the server stopped to replace the uniform migration values.
 
 ### Loot Eligibility
 
@@ -121,7 +185,7 @@ Eligibility is decided **before** the kill credit is applied, so a fresh unlock 
 A full-screen progression menu opened with the **`UADMEBossTreeToggle`** keybind (`MissionGameplay.DMEW_UpdateBossTreeToggleInput`; menu id `11200` = `DMEW_BOSS_TREE_MENU`).
 
 - **Tree overview** — 3 rows × 5 bosses plus the final King. Each node shows its lock / progress / complete state, along with row unlock status and a total progress bar. The King's counter shows Row-3 unlock progress (`x / 5`) until unlocked.
-- **Boss detail page** — clicking a node opens a full-page view with portrait, difficulty skulls, description, and a 6-tile **loot preview** rendered with real 3D `ItemPreviewWidget`s, fed from `Boss/DMEBossRewards.json`. Prev/next buttons page through all 16 bosses. This preview file is **separate** from the actual crate loot in `LootRewards.json`; it ships with empty item lists and needs 6 class names per boss to populate.
+- **Boss detail page** — clicking a node opens a full-page view with portrait, difficulty skulls, description, and a 6-tile **loot preview** rendered with real 3D `ItemPreviewWidget`s, fed from `Boss/LootRewards.json` — the **same** file the crate is filled from, so the preview cannot drift apart from the real loot. Guaranteed items are listed first, followed by the weighted pool. Prev/next buttons page through all 16 bosses. A boss without an entry simply shows no preview.
 - **"Boss rufen" (Call) button** — shown on Row-2+/Final detail pages. It sends `DMEW_RPC_BOSS_CALL_REQUEST` to the server, which re-validates everything and answers with a notification. Full mechanic: [[Boss Call and Spawn]].
 
 > The Boss Call replaced an earlier PersonalRadio scroll-action approach (the DME radio item was never obtainable, so the action never appeared). Summoning is now entirely menu-driven. The separate [[AI Backup]] request still uses the PersonalRadio.

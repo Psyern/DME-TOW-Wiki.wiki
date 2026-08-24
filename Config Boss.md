@@ -179,6 +179,59 @@ These decide where the boss sits in the progression tree and how it's unlocked. 
 | `Difficulty` | int | `3` (constructor) | `1`–`5` | Cosmetic difficulty rating shown as red skulls in the tree menu: 1 = LEICHT, 2 = MITTEL, 3 = SCHWER, 4 = SEHR SCHWER, 5 = LEGENDÄR. Auto-seeded templates use Row 1 = 2, Row 2 = 3, Row 3 = 4, Final = 5. | Change the skull rating → set `1`–`5`. Always set this on hand-added bosses (a missing value shows as 0 skulls). |
 | `CallRadius` | float (m) | `350.0` | `> 0` | How close a player must be to one of this boss's spawn points to **call** it from the menu. Only matters for callable bosses (Row ≥ 2 or Final). Full mechanic: [[Boss Call and Spawn]]. | Bigger call zone → raise it. (Note: the menu button falls back to 500 m only if `CallRadius ≤ 0`; keep a positive value to control it.) |
 
+### Spawn mode and altar link (new 2026-08-24)
+
+Two fields decide **how** a boss enters the world. They are additive: an entry without them
+behaves exactly as before.
+
+| Field | Type | Default | Range / values | What it does & example | If you want... |
+|-------|------|--------:|----------------|------------------------|----------------|
+| `SpawnMode` | string | `""` | `"Timed"`, `"Altar"` | `Timed` = the periodic rotation may pick this boss. `Altar` = the rotation skips it; it can only be summoned from its altar. **Empty counts as `Timed`**, so old configs keep working. | Move a boss behind an altar -> set `"Altar"` and give it a `SpawnLocationID`. |
+| `SpawnLocationID` | int | `0` | `0`, or a `SpawnID` from `BossSpawnLocation.json` | Links this boss to one altar location. `0` = no link. Must match the `SpawnID` on the other side, otherwise the pair is rejected on load with `[DME Boss ERROR] SpawnLocationID mismatch`. | Bind a boss to altar 3 -> set `3` and make sure `SpawnID: 3` names the same boss. |
+
+### `BossSpawnLocation.json`
+
+**Location:** `$profile:DeadmansEcho/War/Boss/BossSpawnLocation.json`
+
+The guiding rule is a split of responsibility:
+
+- `boss_config.json` defines **what a boss is** — health, loadout, guards, damage, difficulty.
+- `BossSpawnLocation.json` defines **where and by what** an altar boss is summoned.
+
+One entry per altar:
+
+```json
+{
+  "SpawnID": 1,
+  "BossName": "Grimlock",
+  "Altar": {
+    "ClassName": "DMEW_BossAltar",
+    "Position": [0.0, 0.0, 0.0],
+    "Orientation": [0.0, 0.0, 0.0]
+  },
+  "RequiredFigure": {
+    "ClassName": "DME_Collection_Figur_01",
+    "HealthCostPerUse": 20.0,
+    "DestroyAtZeroHealth": true
+  },
+  "BossSpawnArea": {
+    "Position": [0.0, 0.0, 0.0],
+    "Radius": 100.0
+  }
+}
+```
+
+A figure starts at 100 durability and loses `HealthCostPerUse` per successful summon, so the
+default of 20 gives five uses. The cost is deducted **only after the boss actually spawned**.
+
+Which figure belongs to which boss: [[Boss Figures]].
+
+> **Do not treat this as finished.** The altar system was built on 2026-08-24 and is not
+> verified in-game. Several parts are not wired up yet, three altars have no figure assets,
+> and all eleven altar bosses are still `Enable = 0` in the live config. The current state is
+> listed in `DME_War_Docs/BOSS_ALTAR_RESTSTAND_2026-08-24.md`; the field reference is
+> `DME_War_Docs/BOSS_ALTAR_SCHEMA.md`.
+
 ---
 
 ## 1c. Complete example — `boss_config.json`

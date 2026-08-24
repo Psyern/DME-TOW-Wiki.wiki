@@ -133,6 +133,14 @@ All configuration lives in **one server-side file**: `$profile:DME_Virtual_Stora
 | `OnContainerDestroyed` | `"drop"` | What happens to virtualized contents when the container is destroyed: `"drop"` restores them onto the ground, `"delete"` discards them. Any other value falls back to `"drop"`. |
 | `ContainerWhitelist` | see [whitelist](#containers-covered-whitelist) | Class names matched via `IsKindOf` — subclasses are covered automatically. Entries for absent mods are harmless. **New container types also need a script-side leaf hook** — a whitelist entry alone produces a one-time warning and no virtualization. |
 | `ItemBlacklist` | `Container_Base`, `ExpansionEntityStoragePlaceholder` | Items whose subtree must stay physical (nested containers, storage placeholders). Powered/plugged items are additionally kept physical by a built-in EnergyManager check. |
+| `SlotBlacklist` | *(empty)* | **Extra** attachment slots to keep physical, by slot name. Lock slots are **not** listed here — they are hard-coded and always protected, see [Code locks](#code-locks-are-never-virtualized). |
+
+> **Careful with `ContainerWhitelist` and `ItemBlacklist`:** `Container_Base` and
+> `ExpansionEntityStoragePlaceholder` belong in **`ItemBlacklist`**, not in the whitelist.
+> Swapping them whitelists every container class in the game (`IsKindOf` matches all
+> descendants) and removes the protection for nested containers. The leaf-hook check keeps
+> most of them from actually virtualizing, but the log fills with
+> `Whitelisted class without leaf store hook: …` and the nesting guard is gone.
 
 ### One-shot admin triggers
 
@@ -140,6 +148,103 @@ All configuration lives in **one server-side file**: `$profile:DME_Virtual_Stora
 |-----|---------|---------|
 | `RunSelfTestOnStart` | `0` | `1` runs the M0 self-test suite at mission start (serializer round-trip, corruption handling) and logs the results. |
 | `RunMaterializeAllOnStart` | `0` | **Graceful-uninstall trigger.** `1` re-materializes every virtualized container at start, then auto-resets to `0`. First stage of the documented two-stage uninstall — never remove the mod with `.dat` files still virtualized. |
+
+---
+
+## Which containers actually get virtualized
+
+A container only becomes virtual once it has an **idle stamp**, and it only gets one when it
+is interacted with — opened, restored, or marked dirty. A container that was placed and never
+opened is invisible to the system: no stamp, no idle sweep, no virtualization, and therefore
+no *Unpack contents* action on it.
+
+That is why six identical shelves can behave differently: only the one you opened and filled
+is affected. Empty containers are skipped as well.
+
+The only mechanism that would also catch never-opened containers is the **cold sweep** over
+the whole registry (`ColdVirtualizeEnabled`). It is off by default. Turning it on makes
+untouched containers eligible after `ColdVirtualizeMinutes`.
+
+## Unpacking a closed container (fixed 2026-08-23)
+
+Using *Unpack contents* on a **closed** A6 Military Crate or barrel used to dump the entire
+contents on the ground while the crate stayed shut.
+
+A closed container accepts no cargo:
+
+```
+Barrel_ColorBase.CanReceiveItemIntoCargo()  -> only when IsOpen()
+A6_Openable_Base.CanReceiveItemIntoCargo()  -> return IsOpen();
+A6_Openable_Base.Close()                    -> LockInventory(HIDE_INV_FROM_SCRIPT)
+```
+
+Every insert failed and the ground fallback fired for each item individually. Opening the
+container by hand never showed the problem, because `Open()` calls `super.Open()` first and
+only then triggers the restore — by that point the container is already open. The manual
+action called the restore directly on a closed container.
+
+`RequestRestore()` now opens the container itself. The order matters: the state is set to
+`RESTORING` **before** opening, because all three open hooks call `OnContainerOpened()` and
+would otherwise recurse into a second job.
+
+> If something still lands on the ground, the server log now says
+> `RESTORE FALLBACK: '<class>' could not be restored into its cargo`. That points at a
+> different cause, for example a full or too small container.
+
+## Code locks are never virtualized
+
+A locked container **is** virtualized — its contents still move into the `.dat`. What is never
+touched is the **lock itself**.
+
+This matters because the lock *is* the access control. The CodeLock mod defines the locked
+state purely by the attachment's existence:
+
+```c
+bool IsCodeLocked() {
+    if (GetCodeLock()) return true;
+    return false;
+}
+```
+
+If virtualization deleted that attachment, the chest would not merely lose its lock — it would
+be **unlocked for every player**. So any attachment sitting in a lock slot is skipped by both
+the snapshot and the container-emptying step, and stays physically attached while the contents
+are virtualized. `IsCodeLocked()` keeps returning `true`.
+
+Protected slots (hard-coded, **not** configurable):
+
+| Slot | Covers |
+|------|--------|
+| `Att_CombinationLock` | vanilla `CombinationLock` / `CombinationLock4`, the CodeLock mod, `ExpansionCodeLock`, A6 storages |
+| `CodeLock` | secondary slot used by some A6 storage objects |
+
+The list is deliberately **not** driven by `SlotBlacklist`: whether a chest stays locked is an
+access-control invariant, not a preference. A typo in `Settings.json` must not be able to
+unlock every secured container on the server. Matching is by **slot**, not by class, because
+the lock implementations share no common base class — `ExpansionCodeLock` extends `ItemBase`,
+not `CombinationLock`.
+
+Affected in practice are the A6 openable storages (`A6_Openable_Base`,
+`A6_Openable_Placeable_Base`), which accept code locks and are whitelisted. Locks on **fences
+and tents** were never affected: `TentBase` extends `ItemBase`, not `Container_Base`, so
+virtualization cannot reach them.
+
+---
+
+## Log lines worth knowing
+
+All of these go to the server RPT.
+
+| Line | Meaning | What to do |
+|------|---------|------------|
+| `RESTORE FALLBACK: '<class>' could not be restored into its <slot/cargo> - dropped on the GROUND at <pos> (hexId …)` | An item could not be put back where it came from and was placed on the ground instead. | Check whether the target container still exists and has room. Repeated hits on the same class point at a config or mod-set change. |
+| `RESTORE LOST: '<class>' … and the ground fallback also failed` | Item could be neither restored nor dropped. | The class is probably gone from the mod set. Check `hexId` against the `.dat`. |
+| `BUG: lock '<class>' in slot '<slot>' … reached the snapshot despite the unconditional slot guard` | Should be impossible. A lock is about to be virtualized, which would unlock the container. | Report it — this is a code bug, not a config issue. |
+| `Whitelisted class without leaf store hook: <class> — virtualization rejected` | Class is whitelisted but has no script-side leaf hook, so it is not virtualized. | Either remove it from the whitelist or add the three leaf overrides. Mass occurrences usually mean `Container_Base` ended up in the whitelist. |
+| `Load matrix E4 (flag set, no file, no .bak) for <hexId> — container stays empty+flagged` | The container is flagged as virtualized but its data file is missing. **Contents are lost.** | Investigate the `Containers/` directory; check for wipes or manual deletions between restarts. |
+
+Until this logging existed, a failed restore fell through to the ground **silently** — which is
+exactly how "the code locks just vanish" could happen without a single line in the log.
 
 ---
 

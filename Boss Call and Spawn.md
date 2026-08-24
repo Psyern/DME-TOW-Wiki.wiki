@@ -1,14 +1,34 @@
 # Boss Call and Spawn
 
-The **Boss Call** lets a player summon an unlocked boss on demand from the Boss-Tree menu instead of waiting for the periodic rotation. It applies only to callable tree bosses — `TreeRow >= 2` or `IsFinalBoss == 1`. Row-1 bosses spawn periodically and are **not** callable. For the wider boss system (config schema, tree, loot), see [[Boss System]].
+The **Boss Call** lets a player summon an unlocked boss on demand instead of waiting for the periodic rotation. It applies only to callable tree bosses — `TreeRow >= 2` or `IsFinalBoss == 1`. Row-1 bosses spawn periodically and are **not** callable. For the wider boss system (config schema, tree, loot), see [[Boss System]].
+
+There are two ways to summon, and which one applies is decided per boss by a single config field:
+
+| Path | Active when | How |
+|------|-------------|-----|
+| **Summoning beacon** (standard) | `SummonObjectClass` is set | A physical object stands at each of the boss's spawn locations. Hold the interact action on it. |
+| **Menu button** (fallback) | `SummonObjectClass` is empty | The old "Boss rufen" button on the Boss-Tree detail page. |
 
 ---
 
-## How It Works
+## The Beacon Path
+
+1. The server places one `DMEW_BossBeacon` object on **every** entry in the boss's `BossWaypointsPoints` at mission start.
+2. A player who has completed the previous tree row walks up to any of them and holds the **"Boss rufen"** action for 8 seconds.
+3. Everything is re-validated server-side. There is no distance check — standing at the beacon *is* the proximity requirement the old `CallRadius` stood in for.
+4. On success the per-player cooldown arms immediately and a **warning countdown** starts (`SummonWarningSeconds`, default 90 s).
+5. Two announcements go out at once: a **local** one to everyone within `SummonBroadcastRadius`, and a **server-wide** one that deliberately carries **no location**. The server learns that something is happening; finding out where is the players' problem.
+6. When the countdown ends the boss spawns `SummonApproachDistance` away (default 250 m, random bearing, never in water) and **marches toward the beacon**, guards in tow. A third, local announcement marks the arrival.
+
+If the caller dies or disconnects during the countdown, the boss comes anyway — the cooldown is already spent. A server restart during the countdown cancels the summon; the cooldown survives, because it is stored per player on disk.
+
+---
+
+## The Menu Path (fallback)
 
 1. The player opens the Boss-Tree menu, selects an unlocked boss (Row 2+ or the King), and presses **"Boss rufen"** (Call).
 2. The server checks whether the player is standing within the **Boss Call radius** of at least one of the boss's configured spawn locations.
-3. On success, the boss spawns at a **randomly chosen** one of its possible spawn locations.
+3. On success, the boss spawns at a **randomly chosen** one of its possible spawn locations — with no countdown and no approach.
 4. Feedback to the player: **"Boss naehert sich. Gebe acht!"** on success, or **"Kein Boss gefunden!"** when outside the radius.
 
 ---
@@ -45,6 +65,8 @@ The menu button sends the RPC `DMEW_RPC_BOSS_CALL_REQUEST` → server handler `D
 
 On success → **"Boss naehert sich. Gebe acht!"**
 
+Both paths run this same chain — it lives in `DMEBossTreeCallManager.ValidateSummonRequest`. The beacon path passes `skipRadiusCheck = true` and therefore skips **step 7 only**: the player is standing at the beacon, which is exactly the proximity that `CallRadius` was approximating. Every other check is identical, and all of them are server-authoritative. The action's client-side visibility check is display convenience and is never the deciding factor.
+
 ---
 
 ## Spawn-Location Selection
@@ -62,17 +84,13 @@ The guards spread in a ring around the boss (`BossRadiusMax`, default 120 m) —
 
 ---
 
-## Planned: "Radius X" Spawn Scatter
+## What Happened to "Radius X"
 
-The infographic shows a **Real spawn area (Radius X)** — the boss appearing *somewhere within* a zone around the location, with a radius that varies per boss.
+Earlier revisions of this page listed a planned **Real spawn area (Radius X)** — the boss appearing somewhere *within* a zone around the location instead of exactly on the waypoint.
 
-**Current behaviour:** the boss spawns **exactly on** the chosen waypoint; there is no scatter around the point.
+It was never built, and it is no longer needed. On the beacon path the boss does not spawn on the waypoint at all: it spawns `SummonApproachDistance` away on a random bearing and walks in. That achieves what the scatter was meant to achieve — an unpredictable arrival — and adds the approach on top. `SpawnScatterRadius` is **not** a config field and will not become one.
 
-**For a 1:1 implementation of the graphic (small addition):**
-1. A new per-boss field `SpawnScatterRadius` (= Radius X, default `0.0` = today's behaviour).
-2. After the waypoint pick: pick a random angle + distance `0..SpawnScatterRadius`, offset the position, and re-resolve `SurfaceY` (plus a water check).
-
-This makes Radius X vary "per boss" as the graphic's footnote implies. It is **not yet implemented**.
+The menu fallback path still spawns exactly on a waypoint.
 
 ---
 
@@ -82,11 +100,19 @@ Live config: `$profile:DeadmansEcho/War/Boss/boss_config.json`. Relevant per-bos
 
 | Field | Type | Default | Meaning |
 |-------|------|--------:|---------|
-| `CallRadius` | float | `350.0` | Boss Call radius in metres (per location). |
-| `BossWaypointsPoints` | string[] | `[]` | Possible spawn locations, `"x y z"`. |
+| `SummonObjectClass` | string | `""` | Beacon class to place at every waypoint. **Empty = no beacon**, menu fallback applies. Use `DMEW_BossBeacon`. |
+| `SummonWarningSeconds` | int | `90` | Countdown between activation and spawn. Clamped to `5…600`. |
+| `SummonApproachDistance` | float | `250.0` | How far from the beacon the boss appears. Clamped to `50…1000`. |
+| `SummonBroadcastRadius` | float | `600.0` | Range of the local announcements. `0` = server-wide. |
+| `CallRadius` | float | `350.0` | Boss Call radius in metres (per location). **Menu path only** — the beacon path ignores it. |
+| `BossWaypointsPoints` | string[] | `[]` | Possible spawn locations, `"x y z"` — and the set of beacon positions. |
 | `TreeRow` | int | `0` | Callable from `2`. `0`/`1` = periodic only. |
 | `IsFinalBoss` | int | `0` | `1` = King (always callable, own eligibility). |
 | `Boss_Call_Cooldown_Per_Player_Seconds` | int | `7200` | Global per-player cooldown (Settings level). |
+
+The three announcement texts live on `Settings[0]`: `Summon_Notification_Local_Start`, `Summon_Notification_Local_Arrival` and `Summon_Notification_Global_Start`. Each supports `%1` for the boss name.
+
+> The hold duration is a fixed 8 s constant, not a config field. `CreateActionComponent` runs client-side as well and the client has no access to `boss_config.json` — a per-boss value would either mean file I/O in the client profile or a client/server mismatch on the hold itself.
 
 > **CallRadius 350 vs 500:** the `CallRadius` default is **350 m** (config and auto-resolve path), but the direct menu-button path falls back to **500 m** *only* when `CallRadius <= 0`. As long as `CallRadius` is set (default 350), 350 m applies. To use the 500 m shown in the infographic, write `CallRadius: 500` into the boss entries.
 
